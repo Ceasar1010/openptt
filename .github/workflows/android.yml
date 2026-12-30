@@ -13,10 +13,10 @@ jobs:
       KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
       KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 17 }
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Build APK
         run: ./gradlew --no-daemon assembleRelease
       - name: Releases must use the permanent key
@@ -34,9 +34,9 @@ jobs:
           $BT/apksigner verify --print-certs app/build/outputs/apk/release/openptt.apk | grep -i "SHA-256"
       - name: Name APK
         run: test -f app/build/outputs/apk/release/openptt.apk || cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/openptt.apk
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: openptt-apk, path: android/app/build/outputs/apk/release/openptt.apk }
       - name: Attach to GitHub release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with: { files: android/app/build/outputs/apk/release/openptt.apk }
