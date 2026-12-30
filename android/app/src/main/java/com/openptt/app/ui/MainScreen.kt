@@ -103,14 +103,21 @@ private fun TalkScreen() {
         Row(Modifier.fillMaxWidth().padding(20.dp, 16.dp, 12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("OpenPTT", fontWeight = FontWeight.Bold, fontSize = 22.sp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Dot(conn == Conn.Online)
-                    Spacer(Modifier.width(6.dp))
-                    Text(when (conn) { Conn.Online -> "Online as @${Prefs.myHandle}"; Conn.Connecting -> "Connecting…"; Conn.Offline -> "Offline" }, color = Muted, fontSize = 13.sp)
+                // Badges move to a second line when a long handle leaves no room (never squeezed).
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Dot(conn == Conn.Online)
+                        Spacer(Modifier.width(6.dp))
+                        Text(when (conn) { Conn.Online -> "Online as @${Prefs.myHandle}"; Conn.Connecting -> "Connecting…"; Conn.Offline -> "Offline" },
+                            color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                     if (conn == Conn.Online) {
-                        Spacer(Modifier.width(8.dp))
                         EncryptionBadge()
-                        ping?.let { Spacer(Modifier.width(6.dp)); PingBadge(it) }
+                        ping?.let { PingBadge(it) }
                     }
                 }
             }
@@ -234,13 +241,13 @@ private fun PttPanel(c: Contact, talk: TalkState, online: Boolean) {
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip(onClick = { Ptt.beep(c.id) }, label = { Text("Beep") }, leadingIcon = { Icon(Icons.Default.NotificationsActive, null, Modifier.size(18.dp)) })
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                AssistChip(onClick = { Ptt.beep(c.id) }, label = { Text("Beep", maxLines = 1, softWrap = false) }, leadingIcon = { Icon(Icons.Default.NotificationsActive, null, Modifier.size(18.dp)) })
                 var texting by remember { mutableStateOf(false) }
-                AssistChip(onClick = { texting = true }, label = { Text("Message") }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.Chat, null, Modifier.size(18.dp)) })
+                AssistChip(onClick = { texting = true }, label = { Text("Message", maxLines = 1, softWrap = false) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.Chat, null, Modifier.size(18.dp)) })
                 if (texting) TextDialog(c, onDismiss = { texting = false })
                 var recording by remember { mutableStateOf(false) }
-                AssistChip(onClick = { recording = true }, label = { Text("Voicemail") }, leadingIcon = { Icon(Icons.Default.Voicemail, null, Modifier.size(18.dp)) })
+                AssistChip(onClick = { recording = true }, label = { Text("Voicemail", maxLines = 1, softWrap = false) }, leadingIcon = { Icon(Icons.Default.Voicemail, null, Modifier.size(18.dp)) })
                 if (recording) VoicemailDialog(c, onDismiss = { recording = false })
             }
         }
@@ -306,7 +313,7 @@ private fun TextDialog(c: Contact, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss, containerColor = Panel,
         title = { Text("Message ${c.name}") },
-        text = { OutlinedTextField(body, { body = it.take(2000) }, label = { Text("Message") }, minLines = 3) },
+        text = { OutlinedTextField(body, { body = it.take(2000) }, label = { Text("Message", maxLines = 1, softWrap = false) }, minLines = 3) },
         confirmButton = { Button(onClick = { Ptt.sendText(c.id, body); onDismiss() }, enabled = body.isNotBlank()) { Text("Send") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
@@ -485,7 +492,7 @@ private fun EncryptionBadge() {
     ) {
         Icon(if (on) Icons.Default.Lock else Icons.Default.LockOpen, null, tint = color, modifier = Modifier.size(12.dp))
         Spacer(Modifier.width(4.dp))
-        Text(if (on) "Encrypted" else "Not encrypted", color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(if (on) "Encrypted" else "Not encrypted", color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 
@@ -501,7 +508,7 @@ private fun PingBadge(ms: Int) {
     ) {
         Icon(Icons.Default.NetworkCheck, null, tint = color, modifier = Modifier.size(12.dp))
         Spacer(Modifier.width(4.dp))
-        Text("$ms ms", color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text("$ms ms", color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 

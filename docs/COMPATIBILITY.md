@@ -13,6 +13,7 @@ Rows are app versions, columns are server versions.
 
 | App ↓ / Server → | 0.1.0 | 0.2.x | 0.3.x |
 |---|---|---|---|
+| **0.3.2** | ✅ Works. Encrypted badge and ping show. | ✅ Full | ✅ Full |
 | **0.3.1** | ✅ Works. Encrypted badge and ping show. | ✅ Full | ✅ Full |
 | **0.2.1** | ✅ Works. Encrypted badge and ping show. | ✅ Full | ✅ Full |
 | **0.2.0** | ✅ Works. Encrypted badge and ping show. | ✅ Full | ✅ Full |
@@ -26,6 +27,7 @@ The **web Talk page** comes with the server (0.3.0 and later) and is always the 
 
 | Version | Date | Protocol | Min Android | Server data changes | Upgrade notes |
 |---|---|---|---|---|---|
+| **0.3.2** | 2026-12-30 | 1 | 8.0 (API 26) | none | Installs over 0.2.0 and later. Server: optional (no server changes). |
 | **0.3.1** | 2026-12-30 | 1 | 8.0 (API 26) | none | Installs over 0.2.0 / 0.2.1. Server: pull and restart. |
 | **0.3.0** | 2026-12-30 | 1 | 8.0 (API 26) | none | Server only (app stays 0.2.1). Pull and restart; serve over https for the browser mic. |
 | **0.2.1** | 2026-12-30 | 1 | 8.0 (API 26) | none | Installs over 0.2.0. Server: optional (no server changes). |
@@ -33,6 +35,9 @@ The **web Talk page** comes with the server (0.3.0 and later) and is always the 
 | **0.1.0** | 2026-12-30 | 1 | 8.0 (API 26) | first release | First release. |
 
 ### What changed
+
+**0.3.2**
+- App: header badges and the Beep / Message / Voicemail buttons wrap to a new line on narrow screens, long handles or large fonts, instead of squeezing the ping badge.
 
 **0.3.1**
 - App: updated libraries (Android Gradle Plugin 9, Kotlin 2.5, Compose 2026.12, OkHttp 5, coroutines 1.11); builds against Android 17 (API 37.1). No visible changes; still runs on Android 8.0 and newer.
