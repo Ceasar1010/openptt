@@ -5,8 +5,11 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 
 FROM node:26-alpine
-# Pick up Alpine security fixes published after the base image was built.
-RUN apk upgrade --no-cache
+# Pick up Alpine security fixes published after the base image was built, and remove npm,
+# npx and corepack: the server never uses them at runtime and they bring their own vulnerabilities.
+RUN apk upgrade --no-cache \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+           /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 ENV NODE_ENV=production PORT=8080 DB_PATH=/data/openptt.db \
     NODE_OPTIONS=--disable-warning=ExperimentalWarning
 WORKDIR /app
