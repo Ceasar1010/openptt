@@ -1,6 +1,7 @@
 package com.openptt.app
 
 import android.content.Context
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.util.Base64
@@ -12,6 +13,8 @@ import com.openptt.app.data.Prefs
 import com.openptt.app.net.RelayClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,6 +47,9 @@ object Ptt {
     private var relay: RelayClient? = null
 
     private val _conn = MutableStateFlow(Conn.Offline); val conn = _conn.asStateFlow()
+    /** Round trip to the server in ms, measured every few seconds while online; null when unknown. */
+    private val _ping = MutableStateFlow<Int?>(null); val ping = _ping.asStateFlow()
+    private var pingJob: Job? = null
     private val _contacts = MutableStateFlow<List<Contact>>(emptyList()); val contacts = _contacts.asStateFlow()
     private val _requests = MutableStateFlow<List<ContactRequest>>(emptyList()); val requests = _requests.asStateFlow()
     private val _online = MutableStateFlow<Set<Int>>(emptySet()); val online = _online.asStateFlow()
@@ -88,7 +94,7 @@ object Ptt {
         if (relay != null) return
         val wsUrl = Prefs.serverUrl.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") + "/ws"
         relay = RelayClient(Api.http, wsUrl, token,
-            onState = { s -> scope.launch { _conn.value = s } },
+            onState = { s -> scope.launch { _conn.value = s; if (s == Conn.Online) startPing() else stopPing() } },
             onJson = { m -> scope.launch { handle(m) } },
             onAudio = { from, data -> if (_speaking.value == from) audio.play(data, 5, data.size - 5) },
             onAuthFailed = { scope.launch { toast("Signed out: this device was revoked"); disconnect(); Prefs.token = null; _loggedIn.value = false } },
@@ -97,9 +103,22 @@ object Ptt {
     }
 
     fun disconnect() {
+        stopPing()
         relay?.stop(); relay = null
         _conn.value = Conn.Offline
     }
+
+    private fun startPing() {
+        pingJob?.cancel()
+        pingJob = scope.launch {
+            while (true) {
+                relay?.sendJson(JSONObject().put("type", "ping").put("t", SystemClock.elapsedRealtime()))
+                delay(5_000)
+            }
+        }
+    }
+
+    private fun stopPing() { pingJob?.cancel(); pingJob = null; _ping.value = null }
 
     fun refreshContacts() {
         scope.launch {
@@ -168,6 +187,7 @@ object Ptt {
             }
             "presence" -> _online.update { if (m.getBoolean("online")) it + m.getInt("userId") else it - m.getInt("userId") }
             "contacts_changed" -> refreshContacts()
+            "pong" -> _ping.value = (SystemClock.elapsedRealtime() - m.optLong("t")).toInt().coerceAtLeast(0)
 
             "talk_granted" -> {
                 val to = m.getInt("to"); val mode = m.getString("mode")

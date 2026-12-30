@@ -4,16 +4,22 @@
 
 * **Beep or talk direct.** By default, pressing on a contact *beeps* them. They can **Talk** (opens a two-way channel), send you to **Voicemail**, or ignore. People you trust can be set to **Allow direct talk**: press and say "hello, are you there?" and it plays on their phone right away.
 * **Voicemail & text.** Leave a voice message (up to 60 s) or a text when someone is busy or offline.
-* **Private by design.** TLS in transit; live audio is never stored. Offline messages are held in RAM only, until delivered, unless the admin turns on retention.
+* **Private by design.** Encrypted in transit (TLS), shown by the 🔒 Encrypted badge in the app and portal. Live audio is never stored; the admin chooses whether offline voicemail is kept at all (off / RAM / disk).
+* **Pop-up alerts.** Beeps ring as a high-priority notification, even with the screen off, with Talk / Voicemail / Ignore.
+* **Ping display.** The app shows the round trip to your server in ms (green < 150, amber < 400, red above), so you know if there will be a delay.
 * **Your own accounts.** Email + password + mandatory 2FA (TOTP) and recovery codes. No Google or Apple login.
 * **Web portal.** Sign up, manage contacts and who may talk direct, see and revoke devices, change password, delete account. Admins control sign-ups, retention and users.
 * **Small and auditable.** Node.js server with 2 dependencies, SQLite, vanilla JS portal, Kotlin/Compose app.
 
-```
- Android app ──wss──┐
- Android app ──wss──┼──► reverse proxy (TLS) ──► openptt container ──► SQLite (accounts/contacts only)
- Browser ─────https─┘     Caddy / NPM / Tunnel      relay + API + portal
-```
+**📄 [Setup guide (PDF)](docs/OpenPTT-Setup-Guide.pdf)** · [read it on GitHub](docs/SETUP.md) · [download the Android app](https://github.com/Ceasar1010/openptt/releases/latest)
+
+![How OpenPTT works](docs/how-it-works.svg)
+
+## Screenshots
+
+| Contacts | Talking | Incoming beep | Inbox | Settings |
+|---|---|---|---|---|
+| <img src="docs/screenshots/home.png" width="170" alt="Contacts with online status, Encrypted badge and ping"> | <img src="docs/screenshots/talk.png" width="170" alt="Holding the button to talk"> | <img src="docs/screenshots/beep.png" width="170" alt="Pop-up alert and Talk / Voicemail / Ignore dialog"> | <img src="docs/screenshots/inbox.png" width="170" alt="Voice message and texts in the inbox"> | <img src="docs/screenshots/settings.png" width="170" alt="Do not disturb, encryption and ping details"> |
 
 ## Quick start (server)
 
@@ -27,7 +33,7 @@ cd openptt/deploy
 
 The installer asks for your domain, admin email and how traffic reaches the server, writes `.env` (with a random `APP_SECRET`) and starts the stack. Then open `https://your-domain`, sign up with the admin email, and scan the 2FA QR code.
 
-**Full step-by-step guide, with checks for every step:** see the setup guide (also as a PDF in `docs/`).
+**Full step-by-step guide, with checks for every step:** [docs/SETUP.md](docs/SETUP.md) or the [PDF](docs/OpenPTT-Setup-Guide.pdf).
 
 Other ways to run it:
 * **Portainer:** paste `deploy/docker-compose.portainer.yml` as a stack.

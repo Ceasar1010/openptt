@@ -85,6 +85,7 @@ private fun TalkScreen() {
     val requests by Ptt.requests.collectAsStateWithLifecycle()
     val online by Ptt.online.collectAsStateWithLifecycle()
     val conn by Ptt.conn.collectAsStateWithLifecycle()
+    val ping by Ptt.ping.collectAsStateWithLifecycle()
     val speaking by Ptt.speaking.collectAsStateWithLifecycle()
     val talk by Ptt.talk.collectAsStateWithLifecycle()
     var selectedId by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -102,6 +103,11 @@ private fun TalkScreen() {
                     Dot(conn == Conn.Online)
                     Spacer(Modifier.width(6.dp))
                     Text(when (conn) { Conn.Online -> "Online as @${Prefs.myHandle}"; Conn.Connecting -> "Connecting…"; Conn.Offline -> "Offline" }, color = Muted, fontSize = 13.sp)
+                    if (conn == Conn.Online) {
+                        Spacer(Modifier.width(8.dp))
+                        EncryptionBadge()
+                        ping?.let { Spacer(Modifier.width(6.dp)); PingBadge(it) }
+                    }
                 }
             }
             IconButton(onClick = { adding = true }) { Icon(Icons.Default.PersonAdd, "Add contact") }
@@ -375,6 +381,29 @@ private fun SettingsScreen() {
                 Text("Server", fontWeight = FontWeight.SemiBold)
                 Text(Prefs.serverUrl, color = Muted)
                 Text("Signed in as @${Prefs.myHandle}", color = Muted)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    EncryptionBadge()
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (isEncrypted()) "Audio, beeps and messages travel over TLS between this phone and your server."
+                        else "This test server uses plain http. Use an https address for real use.",
+                        color = Muted, fontSize = 13.sp,
+                    )
+                }
+                val ping by Ptt.ping.collectAsStateWithLifecycle()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ping?.let { PingBadge(it) } ?: Text("— ms", color = Muted, fontSize = 12.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        when {
+                            ping == null -> "Ping shows once you're online."
+                            ping!! < 150 -> "Round trip to your server. Under 150 ms, talk feels instant."
+                            ping!! < 400 -> "Round trip to your server. Expect a short lag before you're heard."
+                            else -> "Round trip to your server. Slow connection: words may arrive late."
+                        },
+                        color = Muted, fontSize = 13.sp,
+                    )
+                }
                 TextButton(onClick = { runCatching { uri.openUri(Prefs.serverUrl) } }, contentPadding = PaddingValues(0.dp)) {
                     Text("Manage account, devices and contacts on the web")
                 }
@@ -398,6 +427,39 @@ private fun SwitchRow(title: String, sub: String, checked: Boolean, onChange: (B
 private fun Avatar(name: String) {
     Box(Modifier.size(42.dp).clip(CircleShape).background(Panel2), contentAlignment = Alignment.Center) {
         Text(name.split(" ").mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString(""), color = Accent, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** True when the app talks to the server over https/wss, i.e. everything is encrypted in transit. */
+private fun isEncrypted() = Prefs.serverUrl.startsWith("https://", ignoreCase = true)
+
+@Composable
+private fun EncryptionBadge() {
+    val on = isEncrypted()
+    val color = if (on) Ok else Color(0xFFF5B942)
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (on) Icons.Default.Lock else Icons.Default.LockOpen, null, tint = color, modifier = Modifier.size(12.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(if (on) "Encrypted" else "Not encrypted", color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Green under 150 ms (feels instant), amber under 400 ms (a short lag), red above. */
+private fun pingColor(ms: Int) = when { ms < 150 -> Ok; ms < 400 -> Color(0xFFF5B942); else -> Color(0xFFEF5350) }
+
+@Composable
+private fun PingBadge(ms: Int) {
+    val color = pingColor(ms)
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Default.NetworkCheck, null, tint = color, modifier = Modifier.size(12.dp))
+        Spacer(Modifier.width(4.dp))
+        Text("$ms ms", color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

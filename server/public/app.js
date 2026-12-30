@@ -2,6 +2,13 @@
 
 const $view = document.getElementById('view');
 let config = { name: 'OpenPTT', registrationOpen: true };
+
+// Show whether this connection is encrypted in transit (HTTPS). Not end-to-end: the server relays the audio.
+{
+  const enc = document.getElementById('enc');
+  if (location.protocol !== 'https:') { enc.textContent = '\u{1F513} Not encrypted'; enc.classList.add('off'); enc.title = 'Plain http: use https for real use.'; }
+  enc.hidden = false;
+}
 let me = null;
 
 // ---------- helpers ----------
