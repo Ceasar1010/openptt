@@ -58,6 +58,9 @@ Browsers only allow the mic on `https://` pages (or `localhost`), so serve the p
 **502 Bad Gateway / app stuck on "Connecting…"?**
 502 means the proxy can't reach the container: check the forward host and port, and that both are on the same Docker network if you use a container name. If the website loads but the app never goes online, WebSocket support is off.
 
+**How do I keep the server patched?**
+The image is rebuilt every week with the latest security fixes, and every build is scanned before it is published. To pick it up automatically, copy [`deploy/update.sh`](../deploy/update.sh) next to your `docker-compose.yml` and run it weekly from cron (instructions are at the top of the script). It pulls the new image, restarts, and rolls back to the previous image if the new one doesn't come up healthy. It logs to `update.log`. Using Portainer instead? Turn on its stack auto-update, or use Watchtower.
+
 ## Firewall and router
 
 **Which ports do I open?**
