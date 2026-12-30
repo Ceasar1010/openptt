@@ -8,6 +8,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: android } }
+    # Job-level so step `if:` conditions can see whether a release key is configured.
+    env:
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+      KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -15,16 +19,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build APK
         run: ./gradlew --no-daemon assembleRelease
+      - name: Releases must use the permanent key
+        if: startsWith(github.ref, 'refs/tags/v') && env.KEYSTORE_B64 == ''
+        run: |
+          echo "::error::Set ANDROID_KEYSTORE_B64 / ANDROID_KEYSTORE_PASSWORD. Without the permanent key, phones can't update the app."
+          exit 1
       - name: Sign with release key (if configured)
         if: env.KEYSTORE_B64 != ''
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           echo "$KEYSTORE_B64" | base64 -d > release.jks
           BT=$(ls -d $ANDROID_HOME/build-tools/* | tail -1)
           $BT/apksigner sign --ks release.jks --ks-pass env:KEYSTORE_PASS --out app/build/outputs/apk/release/openptt.apk app/build/outputs/apk/release/app-release.apk
           rm release.jks
+          $BT/apksigner verify --print-certs app/build/outputs/apk/release/openptt.apk | grep -i "SHA-256"
       - name: Name APK
         run: test -f app/build/outputs/apk/release/openptt.apk || cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/openptt.apk
       - uses: actions/upload-artifact@v4
