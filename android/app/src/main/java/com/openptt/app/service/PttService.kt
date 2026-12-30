@@ -75,11 +75,11 @@ class PttService : Service() {
             }
         }
         scope.launch {
-            combine(Ptt.beeps, Ptt.inbox) { b, i -> b to i.count { !it.heard } }.collect { (beeps, unheard) ->
+            combine(Ptt.beeps, Ptt.chats) { b, c -> b to c.values.sumOf { l -> l.count { !it.read } } }.collect { (beeps, unheard) ->
                 val nm = getSystemService(NotificationManager::class.java)
                 when {
                     beeps.isNotEmpty() -> nm.notify(ID_BEEP, alert("${Ptt.nameOf(beeps.last())} is beeping you", "Tap to talk, send to voicemail, or ignore"))
-                    unheard > 0 -> nm.notify(ID_BEEP, alert("$unheard new message${if (unheard > 1) "s" else ""}", "Tap to listen"))
+                    unheard > 0 -> nm.notify(ID_BEEP, alert("$unheard new message${if (unheard > 1) "s" else ""}", "Tap to open"))
                     else -> nm.cancel(ID_BEEP)
                 }
             }

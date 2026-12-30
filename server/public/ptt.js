@@ -79,6 +79,8 @@ export class WebPtt {
       case 'talk_granted':
         if (this.talk.state !== 'requesting') { this.#send({ type: 'talk_end' }); break; } // released early
         this.#setTalk({ state: 'talking', to: m.to, mode: m.mode });
+        this.rec = m.mode === 'message' ? [] : null; // keep our own voice message for the chat bubble
+        this.talkSince = performance.now();
         this.#startCapture();
         this.#tone(880, 0.08);
         break;
@@ -88,10 +90,15 @@ export class WebPtt {
           offline: 'They are offline and this server keeps no messages.', not_contact: 'You are not contacts with them.' }[m.reason] ?? 'Could not talk.');
         break;
       case 'talk_limit': this.release(); this.on.notice('Time limit reached.'); break;
-      case 'talk_done':
-        if (m.status) this.on.notice({ delivered: 'Message delivered.', queued: 'Message saved. They get it when they come online.',
-          offline: 'They are offline and this server keeps no messages.', too_short: 'Too short. Hold a little longer.' }[m.status] ?? '');
+      case 'talk_done': {
+        const chunks = this.rec; this.rec = null;
+        if (m.status === 'too_short') this.on.notice('Too short. Hold a little longer.');
+        else if (m.status && chunks?.length) {
+          const audio = new Uint8Array(chunks.length * 320); chunks.forEach((c, i) => audio.set(c, i * 320));
+          this.on.sent?.({ to: m.to, status: m.status, audio });
+        }
         break;
+      }
       case 'talk_start': this.on.incoming({ from: m.from, talking: true }); this.nextPlay = 0; break;
       case 'talk_end': this.on.incoming({ from: m.from, talking: false }); break;
       case 'beep': this.on.beep(m.from); this.ring(); break;
@@ -108,7 +115,7 @@ export class WebPtt {
         this.on.message(item);
         break;
       }
-      case 'text_result': if (m.status !== 'delivered') this.on.notice(m.status === 'queued' ? 'Text saved for when they come online.' : 'Text not delivered: they are offline.'); break;
+      case 'text_result': this.on.textResult?.(m); break;
     }
   }
 
@@ -133,13 +140,15 @@ export class WebPtt {
     if (t.state !== 'talking') return;
     this.#stopCapture();
     this.#send({ type: 'talk_end' });
+    if (t.mode !== 'message') this.on.talked?.({ to: t.to, seconds: Math.max(1, Math.round((performance.now() - this.talkSince) / 1000)) });
     this.#tone(660, 0.08);
     this.#setTalk({ state: 'idle' });
   }
 
   beep(to) { this.#send({ type: 'beep', to }); }
   answer(from, action) { this.#send({ type: 'beep_response', to: from, action }); }
-  text(to, body) { if (body.trim()) this.#send({ type: 'text', to, body: body.trim() }); }
+  /** Sends a text; returns false if not connected. */
+  text(to, body) { return body.trim() ? this.#send({ type: 'text', to, body: body.trim() }) : false; }
 
   // ---------- audio ----------
   /** Creates the audio context; must first run inside a click so browsers allow sound. */
@@ -166,6 +175,7 @@ export class WebPtt {
       if (this.talk.state !== 'talking' || this.ws?.readyState !== 1) return;
       encodeMulaw(e.data, frame, 1);
       this.ws.send(frame);
+      if (this.rec && this.talk.mode === 'message') this.rec.push(frame.slice(1));
     };
     this.ctx.createMediaStreamSource(this.mic).connect(this.node);
     // The node must reach the output to keep running; a muted gain keeps the mic out of the speakers.

@@ -21,6 +21,7 @@ function h(tag, attrs = {}, ...children) {
     if (v === false || v == null) continue;
     if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else if (k === 'class') el.className = v;
+    else if (k === 'style') el.style.cssText = v; // CSSOM: allowed by our CSP, unlike a style="" attribute
     else if (v === true) el.setAttribute(k, '');
     else el.setAttribute(k, v);
   }
@@ -414,10 +415,28 @@ async function viewAdmin() {
         h('tbody', {}, users.map(userRow)))));
 }
 
-// ---------- talk (push-to-talk in the browser) ----------
+// ---------- talk (push-to-talk and messages in the browser) ----------
+// Conversations live in this tab's memory only: nothing is written to the browser or the server.
 let ptt = null;
-const T = { status: 'offline', ping: null, contacts: [], selected: null, talk: { state: 'idle' }, incoming: new Set(),
-  beeps: [], inbox: [], els: null };
+const T = { status: 'offline', ping: null, contacts: [], selected: null, talk: { state: 'idle' }, incoming: new Map(),
+  beeps: [], chats: new Map(), showThread: false, els: null };
+let localSeq = 0;
+const localId = () => `local-${Date.now()}-${localSeq++}`;
+
+function chatOf(id) { if (!T.chats.has(id)) T.chats.set(id, []); return T.chats.get(id); }
+function addChat(peer, item) {
+  const list = chatOf(peer);
+  if (item.id && list.some((x) => x.id === item.id)) return false;
+  const visible = T.selected === peer && !document.hidden && T.els?.thread.isConnected && (T.showThread || !narrow());
+  list.push({ id: localId(), at: Date.now(), read: item.mine || visible || !!item.event, ...item });
+  if (list.length > 500) list.splice(0, list.length - 500);
+  return true;
+}
+const narrow = () => matchMedia('(max-width: 760px)').matches;
+const sendResult = (status, to) => ({
+  delivered: ['delivered', null], queued: ['saved', `Saved until ${nameOf(to)} is online`],
+  offline: ['failed', `${nameOf(to)} is offline`], not_contact: ['failed', `${nameOf(to)} hasn't added you back`],
+}[status] ?? ['failed', null]);
 
 function startPtt() {
   if (ptt) return;
@@ -433,17 +452,29 @@ function startPtt() {
     contacts: () => loadTalkContacts(),
     ping: (ms) => { T.ping = ms; paintStatus(); },
     talk: (t) => { T.talk = t; paintTalk(); },
-    incoming: ({ from, talking }) => { talking ? T.incoming.add(from) : T.incoming.delete(from); paintTalk(); },
+    incoming: ({ from, talking }) => {
+      if (talking) T.incoming.set(from, Date.now());
+      else if (T.incoming.has(from)) { addChat(from, { mine: false, event: 'talk', seconds: Math.max(1, Math.round((Date.now() - T.incoming.get(from)) / 1000)) }); T.incoming.delete(from); }
+      paintTalk();
+    },
+    talked: ({ to, seconds }) => { addChat(to, { mine: true, event: 'talk', seconds }); paintTalk(); },
+    sent: ({ to, status, audio }) => { const [st, note] = sendResult(status, to); addChat(to, { mine: true, audio, status: st, note }); paintTalk(); },
+    textResult: (m) => {
+      const item = chatOf(m.to).find((x) => x.mine && x.text != null && x.status === 'sending');
+      if (item) [item.status, item.note] = sendResult(m.status, m.to);
+      paintTalk();
+    },
     beep: (from) => {
       if (!T.beeps.includes(from)) T.beeps.push(from);
+      addChat(from, { mine: false, event: 'beep' });
       notify(`${nameOf(from)} is beeping you`, 'Open OpenPTT to talk, send to voicemail or ignore.');
       paintTalk();
     },
     beepGone: (from) => { T.beeps = T.beeps.filter((b) => b !== from); paintTalk(); },
     beepAnswer: ({ from, action }) => toast({ accept: `${nameOf(from)} accepted. Hold to talk.`,
-      voicemail: `${nameOf(from)} asked for a voicemail. Use “Hold for voicemail”.`, decline: `${nameOf(from)} can't talk right now.` }[action] ?? ''),
+      voicemail: `${nameOf(from)} asked for a voice message. Hold the mic next to the message box.`, decline: `${nameOf(from)} can't talk right now.` }[action] ?? ''),
     message: (item) => {
-      T.inbox.unshift(item);
+      if (!addChat(item.from, { id: item.id, mine: false, at: item.at, text: item.kind === 'text' ? item.body : null, audio: item.kind === 'voice' ? item.audio : null })) return;
       notify(item.kind === 'voice' ? `Voice message from ${nameOf(item.from)}` : `${nameOf(item.from)}: ${item.body}`, '');
       paintTalk();
     },
@@ -452,7 +483,7 @@ function startPtt() {
   ptt.connect();
 }
 
-function stopPtt() { ptt?.close(); ptt = null; T.status = 'offline'; T.inbox = []; T.beeps = []; T.incoming.clear(); }
+function stopPtt() { ptt?.close(); ptt = null; T.status = 'offline'; T.chats.clear(); T.beeps = []; T.incoming.clear(); }
 
 async function loadTalkContacts() {
   const data = await api('GET', '/api/contacts').catch(() => null);
@@ -468,57 +499,77 @@ function notify(title, body) {
   document.title = `🔔 ${config.name}`;
   if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification(title, { body, icon: '/icon.svg' });
 }
-window.addEventListener('focus', () => { document.title = config.name; });
+window.addEventListener('focus', () => { document.title = config.name; if (T.els?.thread.isConnected) paintTalk(); });
+
+const holdBtn = (label, cls, message, title) => {
+  const b = h('button', { class: cls, type: 'button', title: title || '' }, label);
+  const down = (e) => { e.preventDefault(); if (T.selected) ptt.press(T.selected, message); };
+  const up = () => ptt.release();
+  b.addEventListener('pointerdown', (e) => { b.setPointerCapture(e.pointerId); down(e); });
+  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+  return b;
+};
 
 async function viewTalk() {
   startPtt();
-  const holdBtn = (label, cls, message) => {
-    const b = h('button', { class: cls, type: 'button' }, label);
-    const down = (e) => { e.preventDefault(); if (T.selected) ptt.press(T.selected, message); };
-    const up = () => ptt.release();
-    b.addEventListener('pointerdown', (e) => { b.setPointerCapture(e.pointerId); down(e); });
-    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
-    b.addEventListener('contextmenu', (e) => e.preventDefault());
-    return b;
+  const input = h('textarea', { class: 'composer-input', rows: 1, placeholder: 'Message', maxlength: 2000, 'aria-label': 'Message' });
+  const send = () => {
+    const body = input.value.trim(); if (!body || !T.selected) return;
+    const ok = ptt.text(T.selected, body);
+    addChat(T.selected, { mine: true, text: body, status: ok ? 'sending' : 'failed', note: ok ? null : 'Not connected' });
+    input.value = ''; autosize(); paintTalk(); input.focus();
   };
+  const autosize = () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 120) + 'px'; sendBtn.hidden = !input.value.trim(); micBtn.hidden = !sendBtn.hidden; };
+  input.addEventListener('input', autosize);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+  const sendBtn = h('button', { class: 'round send', type: 'button', title: 'Send', hidden: true, onclick: send }, '\u2191');
+  const micBtn = holdBtn(h('span', { class: 'mic-ic' }), 'round mic', true, 'Hold to record a voice message');
+  micBtn.querySelector('.mic-ic').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>';
+
   const els = {
     status: h('div', { class: 'row talk-status' }),
-    sound: h('div', { class: 'card sound-bar' },
-      h('div', { class: 'grow' }, h('b', {}, 'Turn on sound and microphone'),
-        h('div', { class: 'muted' }, 'Browsers need one click before a page can play sound or use the mic.')),
-      h('button', { type: 'button', onclick: async () => {
+    sound: h('div', { class: 'sound-bar' },
+      h('div', { class: 'grow' }, h('b', {}, 'Turn on sound and mic'), h('div', { class: 'muted' }, 'Browsers need one click first.')),
+      h('button', { type: 'button', class: 'small', onclick: async () => {
         await ptt.unlock(); await ptt.ensureMic();
         if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
         paintTalk();
       } }, 'Turn on')),
     beeps: h('div'),
-    list: h('ul', { class: 'list talk-list' }),
-    panelText: h('p', { class: 'muted', style: 'text-align:center;margin:0 0 14px' }),
-    big: holdBtn('HOLD', 'ptt-big', false),
-    extra: h('div', { class: 'row', style: 'justify-content:center' }),
-    inbox: h('div'),
+    list: h('ul', { class: 'convos' }),
+    head: h('div', { class: 'thread-head' }),
+    thread: h('div', { class: 'thread' }),
+    pttText: h('span', {}),
+    big: holdBtn('', 'ptt-bar', false),
+    recording: h('div', { class: 'rec-note', hidden: true }),
+    composer: h('div', { class: 'composer' }, micBtn, input, sendBtn),
+    input,
   };
-  els.extra.append(
-    h('button', { class: 'ghost small', type: 'button', onclick: () => T.selected && ptt.beep(T.selected) }, '🔔 Beep'),
-    h('button', { class: 'ghost small', type: 'button', onclick: () => {
-      if (!T.selected) return; const body = prompt(`Text to ${nameOf(T.selected)}`); if (body) ptt.text(T.selected, body);
-    } }, '💬 Text'),
-    holdBtn('🎙 Hold for voicemail', 'ghost small', true));
+  els.big.append(els.pttText);
   T.els = els;
-  render(
-    h('h1', {}, 'Talk'),
-    els.status,
-    els.sound,
-    els.beeps,
-    h('div', { class: 'talk-grid' },
-      h('div', { class: 'card' }, h('h2', {}, 'Contacts'), els.list),
-      h('div', { class: 'card talk-panel' }, els.panelText, els.big,
-        h('p', { class: 'muted', style: 'text-align:center;margin:12px 0' }, 'Or hold the Space bar.'), els.extra)),
-    h('div', { class: 'card' }, h('h2', {}, 'Inbox'),
-      h('p', { class: 'muted' }, 'Messages that arrive while this page is open. Nothing is saved in the browser.'), els.inbox));
+  render(h('div', { class: T.showThread ? 'chat-app show-thread' : 'chat-app' },
+    h('aside', { class: 'chat-side' },
+      h('div', { class: 'side-head' }, h('h1', {}, 'Messages'), els.status),
+      els.sound, els.beeps, els.list,
+      h('p', { class: 'muted side-note' }, 'Chats stay in this tab only and disappear when you close it. Nothing is saved.')),
+    h('section', { class: 'chat-main' }, els.head, els.thread,
+      h('div', { class: 'ptt-wrap' }, els.big, h('span', { class: 'muted space-hint' }, 'or hold Space')),
+      els.recording, els.composer)));
+  fitChat();
   if (ptt.ws?.readyState === 1) loadTalkContacts();
   paintTalk();
 }
+
+/** On phones the chat fills exactly the space under the header, so the message box stays on screen. */
+function fitChat() {
+  const app = document.querySelector('.chat-app'); if (!app) return;
+  if (!narrow()) { app.style.height = ''; return; }
+  const top = app.getBoundingClientRect().top + window.scrollY;
+  app.style.height = `${Math.max(360, (window.visualViewport?.height ?? innerHeight) - top)}px`;
+}
+window.addEventListener('resize', fitChat);
+window.visualViewport?.addEventListener('resize', fitChat);
 
 function paintStatus() {
   const e = T.els; if (!e?.status.isConnected) return;
@@ -528,44 +579,115 @@ function paintStatus() {
     T.ping != null ? h('span', { class: pingCls, title: 'Round trip to the server. Under 150 ms feels instant.' }, `${T.ping} ms`) : null);
 }
 
+// ----- chat helpers -----
+const two = (n) => String(n).padStart(2, '0');
+const dur = (s) => `${Math.floor(s / 60)}:${two(s % 60)}`;
+const shortTime = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+const headerTime = (t) => sameDay(t, Date.now()) ? `Today ${shortTime(t)}` : sameDay(t, Date.now() - 864e5) ? `Yesterday ${shortTime(t)}`
+  : new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const listTime = (t) => sameDay(t, Date.now()) ? shortTime(t) : sameDay(t, Date.now() - 864e5) ? 'Yesterday' : new Date(t).toLocaleDateString();
+const voiceSecs = (a) => Math.max(1, Math.round(a.length / 16000));
+function preview(i) {
+  if (i.event === 'beep') return i.mine ? 'You beeped them' : 'Beeped you';
+  if (i.event === 'talk') return i.mine ? `You talked · ${dur(i.seconds)}` : `Talked to you · ${dur(i.seconds)}`;
+  if (i.audio) return `${i.mine ? 'You: ' : ''}Voice message · ${dur(voiceSecs(i.audio))}`;
+  return `${i.mine ? 'You: ' : ''}${i.text}`;
+}
+function waveform(audio, n = 28) {
+  const pcm = decodeMulaw(audio), step = Math.max(1, Math.floor(pcm.length / n)), out = [];
+  for (let k = 0; k < n; k++) { let s = 0, c = 0; for (let i = k * step; i < Math.min(pcm.length, (k + 1) * step); i += 4) { s += Math.abs(pcm[i]); c++; } out.push(c ? s / c : 0); }
+  const max = Math.max(...out) || 1;
+  return out.map((v) => v / max);
+}
+function openConvo(id) { T.selected = id; T.showThread = true; for (const i of chatOf(id)) i.read = true; document.querySelector('.chat-app')?.classList.add('show-thread'); paintTalk(); T.els?.input.focus({ preventScroll: true }); }
+
+function bubble(i, tail, tight) {
+  const cls = `bubble ${i.mine ? 'mine' : 'theirs'}${tail ? ' tail' : ''}${tight ? ' tight' : ''}`;
+  if (i.audio) {
+    const bars = (i.bars ??= waveform(i.audio));
+    return h('div', { class: `brow ${i.mine ? 'end' : ''}` }, h('button', { class: `${cls} voice`, type: 'button', title: 'Play', onclick: async () => { await ptt.unlock(); ptt.playMulaw(i.audio); } },
+      h('span', { class: 'play' }, '\u25B6'), h('span', { class: 'wave' }, bars.map((v) => h('i', { style: `height:${Math.round(18 + 82 * v)}%` }))),
+      h('span', { class: 'secs' }, dur(voiceSecs(i.audio)))));
+  }
+  return h('div', { class: `brow ${i.mine ? 'end' : ''}` }, h('div', { class: cls }, i.text));
+}
+
 function paintTalk() {
   const e = T.els; if (!e?.list.isConnected) return;
   paintStatus();
   e.sound.hidden = !!ptt?.soundReady && !!ptt?.node;
-  e.beeps.replaceChildren(...T.beeps.map((from) => h('div', { class: 'card beep-card row' },
-    h('div', { class: 'grow' }, h('b', {}, `${nameOf(from)} is beeping you`), h('div', { class: 'muted' }, 'They want to talk.')),
-    h('button', { type: 'button', onclick: () => { ptt.answer(from, 'accept'); T.selected = from; T.beeps = T.beeps.filter((b) => b !== from); paintTalk(); } }, 'Talk'),
-    h('button', { class: 'ghost', type: 'button', onclick: () => { ptt.answer(from, 'voicemail'); T.beeps = T.beeps.filter((b) => b !== from); paintTalk(); } }, 'Voicemail'),
-    h('button', { class: 'ghost', type: 'button', onclick: () => { ptt.answer(from, 'decline'); T.beeps = T.beeps.filter((b) => b !== from); paintTalk(); } }, 'Ignore'))));
+  e.beeps.replaceChildren(...T.beeps.map((from) => h('div', { class: 'beep-card' },
+    h('div', {}, h('b', {}, `🔔 ${nameOf(from)} is beeping you`)),
+    h('div', { class: 'row' },
+      h('button', { type: 'button', class: 'small', onclick: () => { ptt.answer(from, 'accept'); T.beeps = T.beeps.filter((b) => b !== from); openConvo(from); } }, 'Talk'),
+      h('button', { class: 'ghost small', type: 'button', onclick: () => { ptt.answer(from, 'voicemail'); T.beeps = T.beeps.filter((b) => b !== from); paintTalk(); } }, 'Voicemail'),
+      h('button', { class: 'ghost small', type: 'button', onclick: () => { ptt.answer(from, 'decline'); T.beeps = T.beeps.filter((b) => b !== from); paintTalk(); } }, 'Ignore')))));
 
-  e.list.replaceChildren(...(T.contacts.length ? T.contacts.map((c) => {
-    const online = ptt?.online.has(c.id);
-    const sub = T.incoming.has(c.id) ? h('div', { class: 'talking' }, '🔊 Talking…')
-      : h('div', { class: c.canTalkDirect ? 'muted ok-text' : 'muted' }, !online ? 'Offline: hold to leave a message' : c.canTalkDirect ? 'Press to talk direct' : 'Press to beep');
-    return h('li', { class: c.id === T.selected ? 'row talk-item sel' : 'row talk-item', onclick: () => { T.selected = c.id; paintTalk(); } },
-      h('span', { class: online ? 'dot on' : 'dot' }), h('div', { class: 'avatar' }, initials(c.nickname || c.displayName)),
-      h('div', { class: 'grow' }, h('div', { class: 'name' }, c.nickname || c.displayName), sub));
-  }) : [h('li', { class: 'muted' }, 'No contacts yet. Add people on the Contacts tab; you both need to add each other.')]));
+  // Conversation list, newest first.
+  const rows = [...T.contacts].sort((a, b) => (chatOf(b.id).at(-1)?.at ?? 0) - (chatOf(a.id).at(-1)?.at ?? 0));
+  e.list.replaceChildren(...(rows.length ? rows.map((c) => {
+    const list = chatOf(c.id), last = list.at(-1), unread = list.filter((x) => !x.read).length, online = ptt?.online.has(c.id);
+    const name = c.nickname || c.displayName;
+    return h('li', { class: `convo${c.id === T.selected ? ' sel' : ''}${unread ? ' unread' : ''}`, onclick: () => openConvo(c.id) },
+      h('span', { class: 'udot' }),
+      h('div', { class: 'av' }, initials(name), online ? h('span', { class: 'on' }) : null),
+      h('div', { class: 'grow' },
+        h('div', { class: 'ctop' }, h('b', {}, name), h('span', { class: 'muted' }, last ? listTime(last.at) : '')),
+        h('div', { class: 'cprev' }, T.incoming.has(c.id) ? '🔊 Talking…' : last ? preview(last) : online ? 'Online' : 'No messages yet')));
+  }) : [h('li', { class: 'muted empty' }, 'No contacts yet. Add people on the Contacts tab; you both need to add each other.')]));
 
+  // Thread.
   const sel = T.contacts.find((c) => c.id === T.selected);
-  const t = T.talk;
-  const active = t.state === 'talking';
-  e.panelText.textContent = !sel ? 'Pick a contact.'
-    : active && t.mode === 'message' ? `Recording a message for ${nameOf(t.to)}…`
-    : active ? `Talking to ${nameOf(t.to)}`
+  const t = T.talk, active = t.state === 'talking' && t.to === sel?.id, recording = active && t.mode === 'message';
+  if (!sel) {
+    e.head.replaceChildren(h('div', { class: 'muted' }, 'Pick a conversation'));
+    e.thread.replaceChildren();
+  } else {
+    const name = sel.nickname || sel.displayName, online = ptt?.online.has(sel.id);
+    e.head.replaceChildren(
+      h('button', { class: 'link back', type: 'button', onclick: () => { T.showThread = false; document.querySelector('.chat-app')?.classList.remove('show-thread'); } }, '\u2039 Back'),
+      h('div', { class: 'who' }, h('div', { class: 'av sm' }, initials(name)),
+        h('div', {}, h('b', {}, name), h('div', { class: online ? 'ok-text small' : 'muted small' },
+          T.incoming.has(sel.id) ? 'Talking…' : online ? (sel.canTalkDirect ? 'Online · direct talk' : 'Online') : 'Offline'))),
+      h('button', { class: 'ghost small', type: 'button', title: `Beep ${name}`, onclick: () => { ptt.beep(sel.id); addChat(sel.id, { mine: true, event: 'beep' }); paintTalk(); } }, '🔔 Beep'));
+    const items = chatOf(sel.id);
+    for (const i of items) if (!i.read && !document.hidden && (T.showThread || !narrow())) i.read = true;
+    const nodes = [];
+    if (!items.length) nodes.push(h('div', { class: 'thread-empty' }, h('div', { class: 'av lg' }, initials(name)), h('b', {}, name), h('span', { class: 'muted' }, `@${sel.handle}`),
+      h('p', { class: 'muted' }, 'Send a message, hold the mic to record a voice message, or hold the big button to talk.')));
+    const lastMine = items.findLastIndex((x) => x.mine && !x.event);
+    items.forEach((i, k) => {
+      const prev = items[k - 1], next = items[k + 1];
+      if (!prev || i.at - prev.at > 15 * 60e3) nodes.push(h('div', { class: 'tstamp' }, headerTime(i.at)));
+      if (i.event) {
+        const txt = i.event === 'beep' ? (i.mine ? `🔔 You beeped ${name}` : `🔔 ${name} beeped you`) : (i.mine ? `🎙 You talked · ${dur(i.seconds)}` : `🔊 ${name} talked · ${dur(i.seconds)}`);
+        nodes.push(h('div', { class: 'evt' }, h('span', {}, `${txt} · ${shortTime(i.at)}`)));
+      } else {
+        const same = (o) => o && !o.event && o.mine === i.mine && Math.abs(o.at - i.at) < 60e3;
+        nodes.push(bubble(i, !same(next), same(prev)));
+        if (k === lastMine && i.status) nodes.push(h('div', { class: `status ${i.status === 'failed' ? 'bad' : ''}` },
+          { sending: 'Sending…', delivered: 'Delivered', saved: i.note || 'Saved for later', failed: `Not delivered${i.note ? ': ' + i.note : ''}` }[i.status]));
+      }
+    });
+    const atBottom = e.thread.scrollHeight - e.thread.scrollTop - e.thread.clientHeight < 80;
+    const changed = e.thread.dataset.peer !== String(sel.id) || e.thread.dataset.n !== String(items.length);
+    e.thread.replaceChildren(...nodes);
+    if (changed || atBottom) e.thread.scrollTop = e.thread.scrollHeight;
+    e.thread.dataset.peer = sel.id; e.thread.dataset.n = items.length;
+  }
+
+  e.pttText.textContent = !sel ? 'Pick a contact'
+    : recording ? `● Recording for ${nameOf(t.to)}… release to send`
+    : active ? `🎙 Talking to ${nameOf(t.to)}… release to stop`
     : t.state === 'requesting' ? 'Connecting…'
-    : !ptt?.online.has(sel.id) ? `${nameOf(sel.id)} is offline. Hold to leave a message.`
-    : sel.canTalkDirect ? `Hold to talk to ${nameOf(sel.id)}` : `Press to beep ${nameOf(sel.id)}`;
-  e.big.textContent = active ? 'RELEASE' : 'HOLD';
+    : !ptt?.online.has(sel.id) ? `🎙 ${nameOf(sel.id)} is offline · hold to leave a voice message`
+    : sel.canTalkDirect ? `🎙 Hold to talk to ${nameOf(sel.id)}` : `🔔 Press to beep ${nameOf(sel.id)}`;
   e.big.classList.toggle('on', active);
   e.big.disabled = !sel || T.status !== 'online';
-
-  e.inbox.replaceChildren(...(T.inbox.length ? [h('ul', { class: 'list' }, T.inbox.map((m) => h('li', { class: 'row' },
-    h('div', { class: 'avatar' }, initials(nameOf(m.from))),
-    h('div', { class: 'grow' }, h('div', { class: 'name' }, nameOf(m.from)),
-      h('div', { class: 'muted' }, m.kind === 'voice' ? `Voice message · ${(m.audio.length / 16000).toFixed(1)} s · ${fmtDate(m.at)}` : `${m.body} · ${fmtDate(m.at)}`)),
-    m.kind === 'voice' ? h('button', { class: 'small', type: 'button', onclick: async () => { await ptt.unlock(); ptt.playMulaw(m.audio); } }, '▶ Play') : null)))]
-    : [h('p', { class: 'muted' }, 'Nothing yet.')]));
+  e.composer.classList.toggle('recording', recording);
+  e.composer.querySelector('.mic').classList.toggle('on', recording);
+  e.input.disabled = !sel;
 }
 
 // Hold Space to talk on the Talk page (not while typing).

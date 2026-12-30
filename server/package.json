@@ -1,6 +1,6 @@
 {
   "name": "openptt-server",
-  "version": "0.3.4",
+  "version": "0.4.0",
   "description": "OpenPTT relay server: encrypted push-to-talk relay with a web account portal",
   "type": "module",
   "main": "src/index.js",

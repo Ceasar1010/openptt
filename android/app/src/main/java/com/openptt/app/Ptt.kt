@@ -30,11 +30,21 @@ sealed interface TalkState {
     data class Talking(val to: Int, val mode: String) : TalkState
 }
 
-data class InboxItem(
-    val id: String, val from: Int, val createdAt: Long,
-    val text: String? = null, val audio: ByteArray? = null, val heard: Boolean = false,
+/** Delivery state of something we sent, shown under our bubble like a messaging app. */
+enum class SendStatus { Sending, Delivered, Saved, NotDelivered }
+
+/**
+ * One line in a conversation: a text, a voice message, or a small event (beep, live talk).
+ * Kept in memory on this phone only; nothing here is written to disk.
+ */
+data class ChatItem(
+    val id: String, val peer: Int, val mine: Boolean, val at: Long,
+    val text: String? = null, val audio: ByteArray? = null,
+    /** Non-null for events: "beep" or "talk" (with [seconds]). */
+    val event: String? = null, val seconds: Int = 0,
+    val status: SendStatus? = null, val note: String? = null, val read: Boolean = mine,
 ) {
-    val seconds get() = (audio?.size ?: 0) / AudioEngine.RATE
+    val voiceSeconds get() = ((audio?.size ?: 0) + AudioEngine.RATE / 2) / AudioEngine.RATE
 }
 
 enum class Conn { Offline, Connecting, Online }
@@ -56,13 +66,23 @@ object Ptt {
     private val _talk = MutableStateFlow<TalkState>(TalkState.Idle); val talk = _talk.asStateFlow()
     private val _speaking = MutableStateFlow<Int?>(null); val speaking = _speaking.asStateFlow()
     private val _beeps = MutableStateFlow<List<Int>>(emptyList()); val beeps = _beeps.asStateFlow()
-    private val _inbox = MutableStateFlow<List<InboxItem>>(emptyList()); val inbox = _inbox.asStateFlow()
+    /** Conversations by contact id, oldest item first. */
+    private val _chats = MutableStateFlow<Map<Int, List<ChatItem>>>(emptyMap()); val chats = _chats.asStateFlow()
+    /** Contact whose conversation is open on screen (their new messages count as read). */
+    val openChat = MutableStateFlow<Int?>(null)
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8); val events = _events.asSharedFlow()
     private val _loggedIn = MutableStateFlow(false); val loggedIn = _loggedIn.asStateFlow()
 
     /** Contacts who asked us to leave a message instead: next press records a voicemail. */
     private val leaveMessageFor = mutableSetOf<Int>()
     private var releasedEarly = false
+    private var seq = 0L
+    private fun newId() = "local-${SystemClock.elapsedRealtime()}-${seq++}"
+    /** Audio we are recording as a voice message, kept so it shows in our own bubble. */
+    private var recorded: java.io.ByteArrayOutputStream? = null
+    private var talkStartedAt = 0L
+    /** Live talk from each contact that is playing now: when it started. */
+    private val incomingSince = mutableMapOf<Int, Long>()
 
     fun init(ctx: Context) {
         audio.router = com.openptt.app.audio.AudioRouter(ctx)
@@ -86,7 +106,7 @@ object Ptt {
             disconnect()
             Prefs.token = null
             _loggedIn.value = false
-            _contacts.value = emptyList(); _inbox.value = emptyList()
+            _contacts.value = emptyList(); _chats.value = emptyMap()
         }
     }
 
@@ -160,13 +180,17 @@ object Ptt {
                 relay?.sendJson(JSONObject().put("type", "talk_end"))
                 audio.chirpEnd()
                 if (t.mode == "message") leaveMessageFor.remove(t.to)
+                else addChat(ChatItem(newId(), t.to, mine = true, at = System.currentTimeMillis(), event = "talk", seconds = secondsSince(talkStartedAt)))
                 _talk.value = TalkState.Idle
             }
             TalkState.Idle -> Unit
         }
     }
 
-    fun beep(to: Int) { relay?.sendJson(JSONObject().put("type", "beep").put("to", to)) }
+    fun beep(to: Int) {
+        relay?.sendJson(JSONObject().put("type", "beep").put("to", to))
+        addChat(ChatItem(newId(), to, mine = true, at = System.currentTimeMillis(), event = "beep"))
+    }
 
     fun answerBeep(from: Int, action: String) {
         relay?.sendJson(JSONObject().put("type", "beep_response").put("to", from).put("action", action))
@@ -174,16 +198,40 @@ object Ptt {
     }
 
     fun sendText(to: Int, body: String) {
-        if (body.isBlank()) return
-        relay?.sendJson(JSONObject().put("type", "text").put("to", to).put("body", body))
+        val text = body.trim()
+        if (text.isEmpty()) return
+        val sent = relay?.sendJson(JSONObject().put("type", "text").put("to", to).put("body", text)) == true
+        addChat(ChatItem(newId(), to, mine = true, at = System.currentTimeMillis(), text = text,
+            status = if (sent) SendStatus.Sending else SendStatus.NotDelivered, note = if (sent) null else "Not connected"))
     }
 
-    fun playMessage(item: InboxItem) {
-        item.audio?.let { audio.play(it) }
-        _inbox.update { list -> list.map { if (it.id == item.id) it.copy(heard = true) else it } }
+    fun playVoice(item: ChatItem) {
+        item.audio?.let { audio.stopPlayback(); audio.play(it) }
+        markRead(item.peer)
     }
 
-    fun deleteMessage(item: InboxItem) { _inbox.update { it.filterNot { m -> m.id == item.id } } }
+    /** Marks a conversation read (opened on screen). */
+    fun markRead(peer: Int) {
+        _chats.update { m -> m[peer]?.takeIf { l -> l.any { !it.read } }?.let { l -> m + (peer to l.map { it.copy(read = true) }) } ?: m }
+    }
+
+    fun clearChat(peer: Int) { _chats.update { it - peer } }
+
+    private fun addChat(item: ChatItem) {
+        val read = item.mine || openChat.value == item.peer
+        _chats.update { m -> m + (item.peer to ((m[item.peer] ?: emptyList()) + item.copy(read = read)).takeLast(500)) }
+    }
+
+    /** Updates the oldest of our items to [peer] that matches [pick] (results come back in order). */
+    private fun updateFirstMine(peer: Int, pick: (ChatItem) -> Boolean, change: (ChatItem) -> ChatItem) {
+        _chats.update { m ->
+            val list = m[peer] ?: return@update m
+            val i = list.indexOfFirst { it.mine && pick(it) }
+            if (i < 0) m else m + (peer to list.toMutableList().also { it[i] = change(it[i]) })
+        }
+    }
+
+    private fun secondsSince(t: Long) = (((SystemClock.elapsedRealtime() - t) + 500) / 1000).toInt().coerceAtLeast(1)
 
     fun contactAction(block: suspend () -> Unit) {
         scope.launch { runCatching { block() }.onFailure { toast(it.message ?: "Failed") }; refreshContacts() }
@@ -204,11 +252,15 @@ object Ptt {
             "talk_granted" -> {
                 val to = m.getInt("to"); val mode = m.getString("mode")
                 _talk.value = TalkState.Talking(to, mode)
+                talkStartedAt = SystemClock.elapsedRealtime()
+                val rec = if (mode == "message") java.io.ByteArrayOutputStream() else null
+                recorded = rec
                 audio.chirpStart()
                 audio.startRecording { frame ->
                     val out = ByteArray(frame.size + 1); out[0] = 1
                     System.arraycopy(frame, 0, out, 1, frame.size)
                     relay?.sendBinary(out)
+                    rec?.let { r -> synchronized(r) { r.write(frame) } }
                 }
                 if (releasedEarly) releaseTalk()
             }
@@ -222,19 +274,30 @@ object Ptt {
                 })
             }
             "talk_limit" -> { toast("Time limit reached"); releaseTalk() }
-            "talk_done" -> when (m.optString("status")) {
-                "queued" -> toast("Message saved for ${nameOf(m.optInt("to"))} (they're offline)")
-                "delivered" -> toast("Message delivered")
-                "offline" -> toast("Not delivered: ${nameOf(m.optInt("to"))} is offline and this server keeps nothing")
-                "too_short" -> toast("Too short. Hold the button while you speak")
+            "talk_done" -> {
+                val to = m.optInt("to")
+                val status = m.optString("status")
+                val bytes = recorded?.let { r -> synchronized(r) { r.toByteArray() } }
+                recorded = null
+                if (status == "too_short") toast("Too short. Hold the button while you speak")
+                else if (status.isNotEmpty() && bytes != null && bytes.isNotEmpty()) {
+                    val (st, note) = sendResult(status, to)
+                    addChat(ChatItem(newId(), to, mine = true, at = System.currentTimeMillis(), audio = bytes, status = st, note = note))
+                }
             }
 
-            "talk_start" -> { _speaking.value = m.getInt("from"); audio.chirpStart() }
-            "talk_end" -> { if (_speaking.value == m.getInt("from")) _speaking.value = null; audio.chirpEnd() }
+            "talk_start" -> { val from = m.getInt("from"); _speaking.value = from; incomingSince[from] = SystemClock.elapsedRealtime(); audio.chirpStart() }
+            "talk_end" -> {
+                val from = m.getInt("from")
+                if (_speaking.value == from) _speaking.value = null
+                incomingSince.remove(from)?.let { addChat(ChatItem(newId(), from, mine = false, at = System.currentTimeMillis(), event = "talk", seconds = secondsSince(it), read = true)) }
+                audio.chirpEnd()
+            }
 
             "beep" -> {
                 val from = m.getInt("from")
                 _beeps.update { if (from in it) it else it + from }
+                addChat(ChatItem(newId(), from, mine = false, at = System.currentTimeMillis(), event = "beep", read = true))
                 audio.ring(); vibrate()
             }
             "beep_handled" -> _beeps.update { it - m.getInt("from") }
@@ -258,18 +321,33 @@ object Ptt {
 
             "voice_message" -> {
                 val audioBytes = Base64.decode(m.getString("data"), Base64.DEFAULT)
-                addInbox(InboxItem(m.getString("id"), m.getInt("from"), m.getLong("createdAt"), audio = audioBytes), m)
+                received(ChatItem(m.getString("id"), m.getInt("from"), mine = false, at = m.getLong("createdAt"), audio = audioBytes), m)
             }
-            "text_message" -> addInbox(InboxItem(m.getString("id"), m.getInt("from"), m.getLong("createdAt"), text = m.getString("body")), m)
-            "text_result" -> if (m.optString("status") == "offline") toast("Not delivered: they're offline")
+            "text_message" -> received(ChatItem(m.getString("id"), m.getInt("from"), mine = false, at = m.getLong("createdAt"), text = m.getString("body")), m)
+            "text_result" -> {
+                val to = m.optInt("to")
+                val (st, note) = sendResult(m.optString("status"), to)
+                updateFirstMine(to, { it.text != null && it.status == SendStatus.Sending }) { it.copy(status = st, note = note) }
+            }
         }
     }
 
-    private fun addInbox(item: InboxItem, m: JSONObject) {
-        _inbox.update { listOf(item) + it }
+    /** Maps the server's delivery result to what our bubble says. */
+    private fun sendResult(status: String, to: Int): Pair<SendStatus, String?> = when (status) {
+        "delivered" -> SendStatus.Delivered to null
+        "queued" -> SendStatus.Saved to "Saved until ${nameOf(to)} is online"
+        "offline" -> SendStatus.NotDelivered to "${nameOf(to)} is offline"
+        "not_contact" -> SendStatus.NotDelivered to "${nameOf(to)} hasn't added you back"
+        "blocked" -> SendStatus.NotDelivered to "Not delivered"
+        else -> SendStatus.NotDelivered to "Not delivered"
+    }
+
+    private fun received(item: ChatItem, m: JSONObject) {
+        if (_chats.value[item.peer]?.any { it.id == item.id } == true) return // already have it
+        addChat(item)
         if (!m.optBoolean("ephemeral")) relay?.sendJson(JSONObject().put("type", "ack").put("id", item.id))
         audio.beep(); vibrate()
-        toast(if (item.text != null) "${nameOf(item.from)}: ${item.text}" else "Voice message from ${nameOf(item.from)}")
+        if (openChat.value != item.peer) toast(if (item.text != null) "${nameOf(item.peer)}: ${item.text}" else "Voice message from ${nameOf(item.peer)}")
     }
 
     private fun vibrate() {

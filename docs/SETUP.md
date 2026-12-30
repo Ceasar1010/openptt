@@ -9,7 +9,7 @@ The examples use the server `192.168.1.10` and the domain `ptt.example.com`. Rep
 - **openptt container**: relays live audio, beeps, voicemail and text between phones. Stores only accounts and contacts in SQLite. Live audio is never written to disk.
 - **HTTPS front door**: the built-in Caddy, Nginx Proxy Manager, or a Cloudflare Tunnel. It encrypts everything between phones, browsers and your server.
 - **Web portal** at `https://ptt.example.com`: sign-up with email, password and 2FA, contacts, devices, and the admin page.
-- **Android app**: hold-to-talk, beeps, inbox. Signs in with the same account.
+- **Android app**: hold-to-talk, beeps, and iMessage-style messages. Signs in with the same account.
 
 ## Before you start
 

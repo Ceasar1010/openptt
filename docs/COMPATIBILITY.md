@@ -11,8 +11,9 @@ Which Android app works with which server, what each release changed, and what y
 
 Rows are app versions, columns are server versions.
 
-| App ↓ / Server → | 0.1.0 | 0.2.x | 0.3.x |
+| App ↓ / Server → | 0.1.0 | 0.2.x | 0.3.x – 0.4.x |
 |---|---|---|---|
+| **0.4.0** | ✅ Works. Encrypted badge and ping show. | ✅ Full | ✅ Full |
 | **0.3.2** | ✅ Works. Encrypted badge and ping show. | ✅ Full | ✅ Full |
 | **0.3.1** | ✅ Works. Encrypted badge and ping show. | ✅ Full | ✅ Full |
 | **0.2.1** | ✅ Works. Encrypted badge and ping show. | ✅ Full | ✅ Full |
@@ -27,6 +28,7 @@ The **web Talk page** comes with the server (0.3.0 and later) and is always the 
 
 | Version | Date | Protocol | Min Android | Server data changes | Upgrade notes |
 |---|---|---|---|---|---|
+| **0.4.0** | 2026-12-30 | 1 | 8.0 (API 26) | none | App installs over 0.2.0 and later. Server: pull and restart (web chat). No protocol change, so older apps keep working. |
 | **0.3.4** | 2026-12-30 | 1 | 8.0 (API 26) | none | Server only (app stays 0.3.2). Pull and restart. Optional new settings: `OPERATOR_NAME`, `CONTACT_EMAIL`, `PRIVACY_URL`, `TERMS_URL`. |
 | **0.3.3** | 2026-12-30 | 1 | 8.0 (API 26) | none | Server only (app stays 0.3.2). Pull and restart. |
 | **0.3.2** | 2026-12-30 | 1 | 8.0 (API 26) | none | Installs over 0.2.0 and later. Server: optional (no server changes). |
@@ -37,6 +39,11 @@ The **web Talk page** comes with the server (0.3.0 and later) and is always the 
 | **0.1.0** | 2026-12-30 | 1 | 8.0 (API 26) | first release | First release. |
 
 ### What changed
+
+**0.4.0**
+- App: the Inbox is now **Messages**: an iMessage-style conversation per contact with bubbles, voice messages with a waveform, "Delivered" / "Saved" / "Not delivered" under what you sent, and beeps and live talks shown as small lines in the thread. Type in the message box or hold the mic to record a voice message. Kept in memory on the phone only.
+- Web: the Talk page has the same chat: conversation list with previews and unread dots, bubbles, a hold-to-talk bar and a message box (Enter sends). On phones the list and the conversation are separate screens.
+- Web: fixed inline styles being blocked by the site's security policy.
 
 **0.3.4**
 - Web: new branding: logo, landing banner on the sign-in page with feature icons, and a footer on every page.

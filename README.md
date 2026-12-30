@@ -5,7 +5,7 @@
 **Free, open-source, self-hosted push-to-talk.** Run your own relay in one Docker container, manage your account in the browser, and talk from an Android app: hold the button and your contact hears you, or they get a *beep* and decide.
 
 * **Beep or talk direct.** By default, pressing on a contact *beeps* them. They can **Talk** (opens a two-way channel), send you to **Voicemail**, or ignore. People you trust can be set to **Allow direct talk**: press and say "hello, are you there?" and it plays on their phone right away.
-* **Voicemail & text.** Leave a voice message (up to 60 s) or a text when someone is busy or offline.
+* **Messages like you're used to.** Each contact has an iMessage-style conversation: bubbles, voice messages with a waveform, "Delivered" under what you sent, and beeps and talks shown in the thread. Hold the mic to record a voice message (up to 60 s). Chats stay in memory on your device only.
 * **Private by design.** Encrypted in transit (TLS), shown by the 🔒 Encrypted badge in the app and portal. Live audio is never stored; the admin chooses whether offline voicemail is kept at all (off / RAM / disk).
 * **Loudspeaker by default.** No holding the phone to your ear; headsets take over automatically.
 * **Hardware talk button.** Hold Volume down/up, or a rugged phone's PTT key, to talk while the app is open.
@@ -24,13 +24,13 @@
 
 ## Screenshots
 
-| Contacts | Talking | Incoming beep | Inbox | Settings |
+| Contacts | Talking | Incoming beep | Messages | Settings |
 |---|---|---|---|---|
-| <img src="docs/screenshots/home.png" width="170" alt="Contacts with online status, Encrypted badge and ping"> | <img src="docs/screenshots/talk.png" width="170" alt="Holding the button to talk"> | <img src="docs/screenshots/beep.png" width="170" alt="Pop-up alert and Talk / Voicemail / Ignore dialog"> | <img src="docs/screenshots/inbox.png" width="170" alt="Voice message and texts in the inbox"> | <img src="docs/screenshots/settings.png" width="170" alt="Do not disturb, encryption and ping details"> |
+| <img src="docs/screenshots/home.png" width="170" alt="Contacts with online status, Encrypted badge and ping"> | <img src="docs/screenshots/talk.png" width="170" alt="Holding the button to talk"> | <img src="docs/screenshots/beep.png" width="170" alt="Pop-up alert and Talk / Voicemail / Ignore dialog"> | <img src="docs/screenshots/chat.png" width="170" alt="iMessage-style conversation with texts, a voice message and a beep"> | <img src="docs/screenshots/settings.png" width="170" alt="Do not disturb, encryption and ping details"> |
 
 **In the browser** (portal → Talk):
 
-<img src="docs/screenshots/web-talk.png" width="640" alt="Web Talk page: contacts, hold-to-talk button, inbox with a voice message and a text">
+<img src="docs/screenshots/web-chat.png" width="640" alt="Web Talk page: conversation list, chat bubbles with a voice message, hold-to-talk bar and message box">
 
 ## Quick start (server)
 

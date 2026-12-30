@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.openptt.app.Conn
-import com.openptt.app.InboxItem
 import com.openptt.app.Ptt
 import com.openptt.app.TalkState
 import com.openptt.app.data.Api
@@ -43,14 +42,22 @@ import com.openptt.app.data.Prefs
 import java.text.DateFormat
 import java.util.Date
 
-private enum class Tab(val label: String) { Talk("Talk"), Inbox("Inbox"), Settings("Settings") }
+private enum class Tab(val label: String) { Talk("Talk"), Chats("Messages"), Settings("Settings") }
 
 @Composable
 fun MainScreen() {
     var tab by rememberSaveable { mutableStateOf(Tab.Talk) }
-    val inbox by Ptt.inbox.collectAsStateWithLifecycle()
+    val chats by Ptt.chats.collectAsStateWithLifecycle()
     val beeps by Ptt.beeps.collectAsStateWithLifecycle()
-    val unheard = inbox.count { !it.heard }
+    val openChat by Ptt.openChat.collectAsStateWithLifecycle()
+    val contacts by Ptt.contacts.collectAsStateWithLifecycle()
+    val unheard = chats.values.sumOf { l -> l.count { !it.read } }
+    val chatContact = openChat?.let { id -> contacts.firstOrNull { it.id == id } }
+    if (chatContact != null) {
+        Surface(Modifier.fillMaxSize(), color = Bg, contentColor = Color.White) { ChatScreen(chatContact) }
+        beeps.firstOrNull()?.let { BeepDialog(it) }
+        return
+    }
 
     Scaffold(
         containerColor = Bg,
@@ -60,8 +67,8 @@ fun MainScreen() {
                     NavigationBarItem(
                         selected = tab == t, onClick = { tab = t }, label = { Text(t.label) },
                         icon = {
-                            BadgedBox(badge = { if (t == Tab.Inbox && unheard > 0) Badge { Text("$unheard") } }) {
-                                Icon(when (t) { Tab.Talk -> Icons.Default.Mic; Tab.Inbox -> Icons.Default.Inbox; Tab.Settings -> Icons.Default.Settings }, null)
+                            BadgedBox(badge = { if (t == Tab.Chats && unheard > 0) Badge { Text("$unheard") } }) {
+                                Icon(when (t) { Tab.Talk -> Icons.Default.Mic; Tab.Chats -> Icons.AutoMirrored.Filled.Chat; Tab.Settings -> Icons.Default.Settings }, null)
                             }
                         },
                     )
@@ -72,7 +79,7 @@ fun MainScreen() {
         Box(Modifier.padding(pad).fillMaxSize()) {
             when (tab) {
                 Tab.Talk -> TalkScreen()
-                Tab.Inbox -> InboxScreen(inbox)
+                Tab.Chats -> ChatsScreen()
                 Tab.Settings -> SettingsScreen()
             }
         }
@@ -243,12 +250,7 @@ private fun PttPanel(c: Contact, talk: TalkState, online: Boolean) {
             Spacer(Modifier.height(12.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                 AssistChip(onClick = { Ptt.beep(c.id) }, label = { Text("Beep", maxLines = 1, softWrap = false) }, leadingIcon = { Icon(Icons.Default.NotificationsActive, null, Modifier.size(18.dp)) })
-                var texting by remember { mutableStateOf(false) }
-                AssistChip(onClick = { texting = true }, label = { Text("Message", maxLines = 1, softWrap = false) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.Chat, null, Modifier.size(18.dp)) })
-                if (texting) TextDialog(c, onDismiss = { texting = false })
-                var recording by remember { mutableStateOf(false) }
-                AssistChip(onClick = { recording = true }, label = { Text("Voicemail", maxLines = 1, softWrap = false) }, leadingIcon = { Icon(Icons.Default.Voicemail, null, Modifier.size(18.dp)) })
-                if (recording) VoicemailDialog(c, onDismiss = { recording = false })
+                AssistChip(onClick = { Ptt.openChat.value = c.id }, label = { Text("Message", maxLines = 1, softWrap = false) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.Chat, null, Modifier.size(18.dp)) })
             }
         }
     }
@@ -305,70 +307,6 @@ private fun AddContactDialog(onDismiss: () -> Unit) {
         confirmButton = { Button(onClick = { Ptt.contactAction { Api.addContact(handle) }; onDismiss() }, enabled = handle.length >= 3) { Text("Send request") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
-}
-
-@Composable
-private fun TextDialog(c: Contact, onDismiss: () -> Unit) {
-    var body by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss, containerColor = Panel,
-        title = { Text("Message ${c.name}") },
-        text = { OutlinedTextField(body, { body = it.take(2000) }, label = { Text("Message", maxLines = 1, softWrap = false) }, minLines = 3) },
-        confirmButton = { Button(onClick = { Ptt.sendText(c.id, body); onDismiss() }, enabled = body.isNotBlank()) { Text("Send") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-@Composable
-private fun VoicemailDialog(c: Contact, onDismiss: () -> Unit) {
-    val talk by Ptt.talk.collectAsStateWithLifecycle()
-    val recording = talk is TalkState.Talking
-    AlertDialog(
-        onDismissRequest = onDismiss, containerColor = Panel,
-        title = { Text("Voice message for ${c.name}") },
-        text = {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Hold the button and speak (up to 60 s). Release to send.", color = Muted, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(16.dp))
-                Box(
-                    Modifier.size(96.dp).clip(CircleShape).background(if (recording) Accent else Panel2).border(2.dp, Accent, CircleShape)
-                        .pointerInput(Unit) { detectTapGestures(onPress = { Ptt.pressTalk(c.id, forceMessage = true); tryAwaitRelease(); Ptt.releaseTalk() }) },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Default.Voicemail, null, tint = if (recording) Color.White else Accent, modifier = Modifier.size(36.dp)) }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
-    )
-}
-
-// ---------------------------------------------------------------- Inbox
-
-@Composable
-private fun InboxScreen(items: List<InboxItem>) {
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Text("Inbox", fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(20.dp, 16.dp))
-        Text("Messages live on this phone only until you close the app.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp))
-        if (items.isEmpty()) {
-            Text("No messages.", color = Muted, modifier = Modifier.fillMaxWidth().padding(top = 60.dp), textAlign = TextAlign.Center)
-        }
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(items, key = { it.id }) { m ->
-                Card(colors = CardDefaults.cardColors(containerColor = if (m.heard) Panel else Panel2)) {
-                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(Ptt.nameOf(m.from))
-                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                            Text(Ptt.nameOf(m.from), fontWeight = FontWeight.SemiBold)
-                            Text(m.text ?: "Voice message · ${m.seconds}s", color = if (m.text != null) Color.Unspecified else Muted, fontSize = 14.sp)
-                            Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(m.createdAt)), color = Muted, fontSize = 12.sp)
-                        }
-                        if (m.audio != null) IconButton(onClick = { Ptt.playMessage(m) }) { Icon(Icons.Default.PlayArrow, "Play", tint = Accent) }
-                        else if (!m.heard) IconButton(onClick = { Ptt.playMessage(m) }) { Icon(Icons.Default.Done, "Mark read") }
-                        IconButton(onClick = { Ptt.deleteMessage(m) }) { Icon(Icons.Default.Delete, "Delete", tint = Muted) }
-                    }
-                }
-            }
-        }
-    }
 }
 
 // ---------------------------------------------------------------- Settings
