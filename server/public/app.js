@@ -1,6 +1,7 @@
 // OpenPTT web portal. No framework, no external scripts. All user data is inserted with textContent.
 
 import { WebPtt, decodeMulaw } from './ptt.js';
+import { privacyPage, termsPage } from './legal.js';
 
 const $view = document.getElementById('view');
 let config = { name: 'OpenPTT', registrationOpen: true };
@@ -69,11 +70,11 @@ const fmtDate = (ms) => new Date(ms).toLocaleString();
 const render = (...nodes) => { $view.replaceChildren(...nodes.filter(Boolean)); window.scrollTo(0, 0); };
 
 // ---------- routing ----------
-const routes = { app: viewGetApp, login: viewLogin, signup: viewSignup, talk: viewTalk, contacts: viewContacts, account: viewAccount, devices: viewDevices, admin: viewAdmin };
+const routes = { privacy: viewPrivacy, terms: viewTerms, app: viewGetApp, login: viewLogin, signup: viewSignup, talk: viewTalk, contacts: viewContacts, account: viewAccount, devices: viewDevices, admin: viewAdmin };
 
 async function route() {
   const name = (location.hash.replace(/^#\/?/, '') || (me ? 'talk' : 'login')).split('?')[0];
-  const needsAuth = !['login', 'signup', 'app'].includes(name);
+  const needsAuth = !['login', 'signup', 'app', 'privacy', 'terms'].includes(name);
   if (needsAuth && !me) return go('login');
   if (['login', 'signup'].includes(name) && me) return go('talk');
   if (me) startPtt();
@@ -83,6 +84,52 @@ async function route() {
   await (routes[name] ?? viewTalk)();
 }
 const go = (name) => { if (location.hash !== `#/${name}`) location.hash = `#/${name}`; else route(); };
+
+// ---------- branding ----------
+const ICONS = {
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 21h4"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
+  voicemail: '<circle cx="6.5" cy="12" r="3.5"/><circle cx="17.5" cy="12" r="3.5"/><path d="M6.5 15.5h11"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/>',
+  server: '<rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.01M8 16.5h.01"/>',
+};
+const icon = (name) => { const s = h('span', { class: 'ic', 'aria-hidden': 'true' }); s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`; return s; };
+function hero() {
+  const feat = (ic, title, text) => h('div', { class: 'feat' }, icon(ic), h('div', {}, h('b', {}, title), h('span', {}, text)));
+  return h('section', { class: 'hero' },
+    h('div', { class: 'hero-top' }, h('img', { src: '/icon.svg', alt: '', width: 72, height: 72 }),
+      h('div', {}, h('h1', { class: 'hero-title' }, 'Push. Beep. ', h('em', {}, 'Talk.')), h('p', { class: 'hero-sub' }, `${config.name} is push-to-talk for your people, on a server you control.`))),
+    h('div', { class: 'feats' },
+      feat('bell', 'Beep first', 'They choose to talk, take a voicemail, or ignore.'),
+      feat('mic', 'Direct talk', 'Trusted contacts hear you the moment you press.'),
+      feat('voicemail', 'Voicemail & text', 'Leave a message when they can\u2019t talk.'),
+      feat('lock', 'Encrypted', 'TLS all the way, plus 2FA on every account.'),
+      config.retention?.mode === 'disk'
+        ? feat('trash', 'No recordings', `Live audio isn\u2019t recorded. Messages are kept ${config.retention.days} days here.`)
+        : feat('trash', 'Nothing kept', 'Live audio isn\u2019t recorded, and messages aren\u2019t saved to disk.'),
+      feat('server', 'Self-hosted', 'Free and open source. No ads, no tracking.')));
+}
+function renderFooter() {
+  const l = config.legal ?? {};
+  const link = (label, hash, ext) => ext ? h('a', { href: ext, target: '_blank', rel: 'noopener' }, label) : h('a', { href: hash }, label);
+  document.getElementById('foot').replaceChildren(
+    h('div', { class: 'foot-links' },
+      link('Privacy', '#/privacy', l.privacyUrl), link('Terms', '#/terms', l.termsUrl), link('Get the app', '#/app'),
+      config.sourceUrl ? h('a', { href: config.sourceUrl, target: '_blank', rel: 'noopener' }, 'Source code') : null),
+    h('div', { class: 'muted' }, `${config.name}${config.version ? ' ' + config.version : ''} \u00b7 free, open-source software (AGPL-3.0) \u00b7 run by ${l.operator || location.host}`));
+}
+
+// ---------- legal (public) ----------
+function legalView(kind) {
+  const l = config.legal ?? {};
+  const ext = kind === 'privacy' ? l.privacyUrl : l.termsUrl;
+  const title = kind === 'privacy' ? 'Privacy Policy' : 'Terms of Use';
+  if (ext) return render(h('div', { class: 'getapp' }, h('div', { class: 'card' }, h('h1', {}, title), h('p', {}, 'This server\u2019s ', title.toLowerCase(), ' is here: ', h('a', { href: ext, rel: 'noopener' }, ext)))));
+  render(h('div', { class: 'getapp' }, kind === 'privacy' ? privacyPage(h, config) : termsPage(h, config)));
+}
+function viewPrivacy() { legalView('privacy'); }
+function viewTerms() { legalView('terms'); }
 
 // ---------- get the app (public) ----------
 function viewGetApp() {
@@ -152,12 +199,12 @@ function viewLogin() {
   field('Password', { name: 'password', type: 'password', autocomplete: 'current-password', required: true }),
   codeField,
   h('button', { type: 'submit' }, 'Sign in'));
-  render(h('div', { class: 'auth' },
+  render(h('div', { class: 'landing' }, hero(), h('div', { class: 'auth' },
     h('h1', {}, 'Sign in'),
     h('p', { class: 'sub' }, `Manage your ${config.name} contacts, devices and account.`),
     h('div', { class: 'card' }, f),
     config.registrationOpen ? h('p', { class: 'muted' }, 'New here? ', h('a', { href: '#/signup' }, 'Create an account')) : h('p', { class: 'muted' }, 'Sign-ups are closed on this server.'),
-    h('p', { class: 'muted' }, '\u{1F4F1} ', h('a', { href: '#/app' }, 'Get the app for Android or iPhone'))));
+    h('p', { class: 'muted' }, '\u{1F4F1} ', h('a', { href: '#/app' }, 'Get the app for Android or iPhone')))));
 }
 
 function viewSignup() {
@@ -178,6 +225,8 @@ function viewSignup() {
     field('Handle (people add you with this, e.g. @jam)', { name: 'handle', required: true, pattern: '[a-z0-9_]{3,20}', maxlength: 20, autocapitalize: 'none' }),
     field('Password (10+ characters)', { name: 'password', type: 'password', autocomplete: 'new-password', minlength: 10, required: true }),
     field('Confirm password', { name: 'password2', type: 'password', autocomplete: 'new-password', required: true }),
+    h('label', { class: 'agree' }, h('input', { type: 'checkbox', name: 'agree', required: true }),
+      h('span', {}, 'I agree to the ', h('a', { href: '#/terms', target: '_blank' }, 'Terms of Use'), ' and ', h('a', { href: '#/privacy', target: '_blank' }, 'Privacy Policy'), '.')),
     h('button', { type: 'submit' }, 'Continue'))),
     h('p', { class: 'muted' }, 'Already have an account? ', h('a', { href: '#/login' }, 'Sign in')));
 
@@ -539,6 +588,7 @@ function handleErr(e) { if (e.status === 401) { stopPtt(); me = null; go('login'
   config = await api('GET', '/api/config').catch(() => config);
   document.getElementById('app-name').textContent = config.name;
   document.title = config.name;
+  renderFooter();
   me = await api('GET', '/api/me').catch(() => null);
   route().catch(handleErr);
 })();

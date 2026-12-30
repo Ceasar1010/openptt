@@ -24,6 +24,12 @@ export function loadConfig(env = process.env) {
     trustProxy: env.TRUST_PROXY === '1',
     channelMinutes: Number(env.CHANNEL_MINUTES ?? 10),
     androidUrl: env.ANDROID_DOWNLOAD_URL ?? 'https://github.com/Ceasar1010/openptt/releases/latest',
+    // Shown on the Privacy and Terms pages. The person running the server is responsible for them.
+    operatorName: (env.OPERATOR_NAME ?? '').trim(),
+    contactEmail: (env.CONTACT_EMAIL ?? '').trim(),
+    privacyUrl: (env.PRIVACY_URL ?? '').trim(),
+    termsUrl: (env.TERMS_URL ?? '').trim(),
+    sourceUrl: (env.SOURCE_URL ?? 'https://github.com/Ceasar1010/openptt').trim(),
   };
   if (cfg.appSecret.length < 32) throw new Error('APP_SECRET must be set to a random string of at least 32 characters (try: openssl rand -hex 32)');
   return cfg;

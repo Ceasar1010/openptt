@@ -66,7 +66,13 @@ export function buildRoutes({ db, relay, store, config }) {
 
   route('GET', '/api/config', { auth: 'none' }, () => {
     const s = getSettings(db);
-    return { name: config.appName, version: SERVER_VERSION, protocol: PROTOCOL_VERSION, registrationOpen: s.registration_open === '1', androidUrl: config.androidUrl };
+    return {
+      name: config.appName, version: SERVER_VERSION, protocol: PROTOCOL_VERSION, registrationOpen: s.registration_open === '1', androidUrl: config.androidUrl,
+      // Public on purpose: the Privacy page states what this server keeps.
+      retention: { mode: s.retention_mode, memoryHours: Number(s.memory_ttl_hours), days: Number(s.retention_days) },
+      legal: { operator: config.operatorName, contact: config.contactEmail, privacyUrl: config.privacyUrl, termsUrl: config.termsUrl },
+      sourceUrl: config.sourceUrl,
+    };
   });
 
   route('POST', '/api/auth/signup', { auth: 'none' }, async ({ body, ip }) => {

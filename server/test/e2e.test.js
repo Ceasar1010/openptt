@@ -183,6 +183,15 @@ test('config reports server and protocol version (docs/COMPATIBILITY.md)', async
   assert.equal(r.body.protocol, 1);
 });
 
+test('config tells the Privacy page what the server keeps, and leaks no secrets', async () => {
+  const r = await api('GET', '/api/config');
+  assert.ok(['none', 'memory', 'disk'].includes(r.body.retention.mode));
+  assert.equal(typeof r.body.retention.days, 'number');
+  assert.deepEqual(Object.keys(r.body.legal).sort(), ['contact', 'operator', 'privacyUrl', 'termsUrl']);
+  const text = JSON.stringify(r.body);
+  assert.ok(!text.includes('x'.repeat(40)) && !text.includes('alice@example.com'), 'no app secret or admin email');
+});
+
 test('browser websocket signs in with its session cookie, only from our own origin', async () => {
   const u = await makeUser('webby');
   // Web login (cookie). The signup code used this time step, so use the next one (allowed window).

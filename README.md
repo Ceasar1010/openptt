@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/banner.png" alt="OpenPTT: self-hosted push-to-talk" width="100%"></p>
+
 # OpenPTT
 
 **Free, open-source, self-hosted push-to-talk.** Run your own relay in one Docker container, manage your account in the browser, and talk from an Android app: hold the button and your contact hears you, or they get a *beep* and decide.
@@ -16,7 +18,7 @@
 
 **📄 [Setup guide (PDF)](docs/OpenPTT-Setup-Guide.pdf)** · [read it on GitHub](docs/SETUP.md) · [download the Android app](https://github.com/Ceasar1010/openptt/releases/latest)
 
-**❓ [Self-hosting FAQ](docs/FAQ.md)** (proxy, firewall, Pi-hole) · **🔢 [Versions and compatibility](docs/COMPATIBILITY.md)** (which app works with which server)
+**❓ [Self-hosting FAQ](docs/FAQ.md)** (proxy, firewall, Pi-hole) · **🔢 [Versions and compatibility](docs/COMPATIBILITY.md)** (which app works with which server) · **⚖️ [Disclaimer](DISCLAIMER.md)** (who is responsible)
 
 ![How OpenPTT works](docs/how-it-works.svg)
 
@@ -64,6 +66,8 @@ Build it yourself: open `android/` in Android Studio, or run `./gradlew assemble
 | `CHANNEL_MINUTES` | How long a channel stays open after a beep is accepted (default 10) |
 | `BIND_IP`, `HOST_PORT` | Where the container is exposed when you use your own proxy |
 | `ANDROID_DOWNLOAD_URL` | "Download app" link in the portal |
+| `OPERATOR_NAME`, `CONTACT_EMAIL` | Named on the default Privacy Policy and Terms pages (see [DISCLAIMER.md](DISCLAIMER.md)) |
+| `PRIVACY_URL`, `TERMS_URL` | Your own policy pages instead of the defaults |
 
 Retention (off / RAM / disk) and sign-ups are changed live in the **Admin** page.
 
@@ -99,3 +103,7 @@ Protocol for new clients (web, desktop, ESP32): [`docs/PROTOCOL.md`](docs/PROTOC
 ## License
 
 [AGPL-3.0](LICENSE): free to use, change and self-host. If you run a modified version for others, share your changes.
+
+## Disclaimer
+
+OpenPTT comes with **no warranty**. Whoever runs a server is responsible for it, its users' data, its privacy policy and following the law; the project's authors and GitHub are not. It is not for emergency or safety-critical use. Every server ships a default Privacy Policy and Terms of Use you can adjust. Read [DISCLAIMER.md](DISCLAIMER.md) before running a server for other people.

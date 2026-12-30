@@ -27,6 +27,7 @@ The **web Talk page** comes with the server (0.3.0 and later) and is always the 
 
 | Version | Date | Protocol | Min Android | Server data changes | Upgrade notes |
 |---|---|---|---|---|---|
+| **0.3.4** | 2026-12-30 | 1 | 8.0 (API 26) | none | Server only (app stays 0.3.2). Pull and restart. Optional new settings: `OPERATOR_NAME`, `CONTACT_EMAIL`, `PRIVACY_URL`, `TERMS_URL`. |
 | **0.3.3** | 2026-12-30 | 1 | 8.0 (API 26) | none | Server only (app stays 0.3.2). Pull and restart. |
 | **0.3.2** | 2026-12-30 | 1 | 8.0 (API 26) | none | Installs over 0.2.0 and later. Server: optional (no server changes). |
 | **0.3.1** | 2026-12-30 | 1 | 8.0 (API 26) | none | Installs over 0.2.0 / 0.2.1. Server: pull and restart. |
@@ -36,6 +37,12 @@ The **web Talk page** comes with the server (0.3.0 and later) and is always the 
 | **0.1.0** | 2026-12-30 | 1 | 8.0 (API 26) | first release | First release. |
 
 ### What changed
+
+**0.3.4**
+- Web: new branding: logo, landing banner on the sign-in page with feature icons, and a footer on every page.
+- Web: default **Privacy Policy** and **Terms of Use** pages that describe what the server really keeps (including its current retention setting). Sign-up now asks people to agree to them.
+- Server: `/api/config` also reports the retention setting and the operator's name and contact, for those pages. New optional settings `OPERATOR_NAME`, `CONTACT_EMAIL`, `PRIVACY_URL`, `TERMS_URL`.
+- Repo: `DISCLAIMER.md` (no warranty, operator responsibility, not for emergencies) and a README banner.
 
 **0.3.3**
 - Server/web: new **Get the app** page (linked from sign-in and the menu) with Android download and install steps, and how to add OpenPTT to an iPhone or iPad Home Screen.
