@@ -19,6 +19,19 @@
 * No email verification or self-service password reset (there is no mail server). Admins can issue a temporary password; 2FA is still required.
 * Rate limits live in memory and reset on restart.
 
+## How OpenPTT stays patched
+
+| What | How it's kept current |
+|---|---|
+| Server dependencies (`ws`, `qrcode`) | `npm audit` blocks any build with a high/critical advisory. Dependabot opens update PRs weekly and security PRs immediately. |
+| Base image (Node 24 on Alpine) | The image is rebuilt **every Monday** with fresh Alpine packages (`apk upgrade`), even without code changes, and re-published as `latest`. |
+| Published image | Scanned with Trivy before publishing; a high/critical vulnerability that has a fix fails the build. |
+| Server code | CodeQL (security-extended queries) on every push and weekly. |
+| Android libraries, GitHub Actions | Dependabot update PRs weekly. Third-party actions with publish rights are pinned to a commit. |
+| Secrets | GitHub secret scanning with push protection. |
+
+**Self-hosters:** you get these fixes by pulling the image. Run `docker compose pull && docker compose up -d` weekly, or automate it (cron, Watchtower). Your data in `/data` is untouched by updates; see [COMPATIBILITY.md](docs/COMPATIBILITY.md) for anything a release needs.
+
 ## Reporting a vulnerability
 
 Please open a private security advisory on GitHub (Security → Report a vulnerability) instead of a public issue.

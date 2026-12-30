@@ -2,6 +2,9 @@ name: Server
 on:
   push: { branches: [main], tags: ['v*'] }
   pull_request:
+  # Weekly rebuild so `latest` picks up Node and Alpine security patches even without code changes.
+  schedule: [{ cron: '17 5 * * 1' }]
+  workflow_dispatch:
 permissions:
   contents: read
   packages: write
@@ -14,10 +17,11 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm, cache-dependency-path: server/package-lock.json }
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm test
   image:
     needs: test
-    if: github.event_name == 'push'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,9 +37,23 @@ jobs:
             type=ref,event=branch
             type=semver,pattern={{version}}
             type=raw,value=latest,enable={{is_default_branch}}
+      # Scan before publishing: fail on high/critical vulnerabilities that already have a fix.
       - uses: docker/build-push-action@v6
         with:
           context: server
+          pull: true
+          load: true
+          tags: openptt-server:scan
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0, pinned to a commit
+        with:
+          image-ref: openptt-server:scan
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+      - uses: docker/build-push-action@v6
+        with:
+          context: server
+          pull: true
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}

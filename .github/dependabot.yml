@@ -1,0 +1,21 @@
+# Weekly update PRs for everything OpenPTT is built from. Security fixes arrive as soon as they're published.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /server
+    schedule: { interval: weekly, day: monday }
+    groups:
+      server-deps: { patterns: ["*"] }
+  - package-ecosystem: docker
+    directory: /server
+    schedule: { interval: weekly, day: monday }
+  - package-ecosystem: gradle
+    directory: /android
+    schedule: { interval: weekly, day: monday }
+    groups:
+      android-deps: { patterns: ["*"] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    groups:
+      actions: { patterns: ["*"] }
