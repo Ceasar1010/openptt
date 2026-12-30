@@ -37,5 +37,8 @@
             android:name=".service.PttService"
             android:exported="false"
             android:foregroundServiceType="microphone|mediaPlayback" />
+        <receiver
+            android:name=".service.RequestActionReceiver"
+            android:exported="false" />
     </application>
 </manifest>

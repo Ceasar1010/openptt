@@ -175,3 +175,10 @@ test('static portal + security headers', async () => {
   const t = await fetch(base + '/../src/index.js');
   assert.notEqual(t.status, 200);
 });
+
+test('config reports server and protocol version (docs/COMPATIBILITY.md)', async () => {
+  const r = await api('GET', '/api/config');
+  const pkg = JSON.parse((await import('node:fs')).readFileSync(new URL('../package.json', import.meta.url)));
+  assert.equal(r.body.version, pkg.version);
+  assert.equal(r.body.protocol, 1);
+});

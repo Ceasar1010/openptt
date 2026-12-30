@@ -19,4 +19,9 @@ object Prefs {
     var myHandle: String
         get() = sp.getString("handle", "") ?: ""
         set(v) = sp.edit().putString("handle", v).apply()
+
+    /** Contact requests we already showed a pop-up for, so restarts don't repeat them. */
+    var notifiedRequests: Set<String>
+        get() = sp.getStringSet("notified_requests", emptySet()) ?: emptySet()
+        set(v) = sp.edit().putStringSet("notified_requests", v).apply()
 }

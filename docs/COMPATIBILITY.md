@@ -1,0 +1,68 @@
+# Versions and compatibility
+
+Which Android app works with which server, what each release changed, and what you have to do when you upgrade. Updated with every release.
+
+**Check your versions**
+
+- **Server:** open `https://your-server/api/config` and look at `version` and `protocol`. Servers before 0.2.0 don't report a version.
+- **App:** Settings → Server card → "OpenPTT app x.y.z · protocol N".
+
+## Compatibility matrix
+
+Rows are app versions, columns are server versions.
+
+| App ↓ / Server → | 0.1.0 | 0.2.0 |
+|---|---|---|
+| **0.2.0** | ✅ Works. Encrypted badge and ping show. | ✅ Full |
+| **0.1.0** | ✅ Full | ✅ Works. No Encrypted badge or ping in the app. |
+
+✅ full or works · ⚠️ works with limits (see notes) · ❌ not compatible
+
+## Releases
+
+| Version | Date | Protocol | Min Android | Server data changes | Upgrade notes |
+|---|---|---|---|---|---|
+| **0.2.0** | 2026-12-30 | 1 | 8.0 (API 26) | none | **App: uninstall 0.1.0 once, then install 0.2.0** (signing key changed, see below). Server: pull and restart; no migration. |
+| **0.1.0** | 2026-12-30 | 1 | 8.0 (API 26) | first release | First release. |
+
+### What changed
+
+**0.2.0**
+- App: 🔒 Encrypted badge and live ping (ms) in the header, with explanations in Settings.
+- App: beeps can ring over the lock screen (full-screen notification permission).
+- App: contact requests pop up with sound, with Add back / Ignore buttons in the notification.
+- App: shows its own version in Settings.
+- App: release APKs are signed with a permanent key, so future updates install over the old app.
+- Server: reports `version` and `protocol` at `/api/config`.
+- Portal: 🔒 Encrypted / Not encrypted badge next to the logo.
+- Docs: setup guide PDF, infographic, screenshots, this chart, self-hosting FAQ.
+
+**0.1.0**
+- Relay server, web portal with 2FA, Android app, Docker deployment.
+
+### One-time app reinstall (0.1.0 → 0.2.0)
+
+The 0.1.0 APK was signed with a temporary key. From 0.2.0 on, every release is signed with the same permanent key. Android won't install an app over one signed with a different key, so moving from 0.1.0 to 0.2.0 needs:
+
+1. Uninstall OpenPTT (long-press the icon → App info → Uninstall).
+2. Install `openptt.apk` from the [latest release](https://github.com/Ceasar1010/openptt/releases/latest).
+3. Sign in again: server address, email, password, 6-digit code.
+
+Your account, contacts and settings live on the server, so nothing is lost. Later updates install over the top.
+
+## How compatibility works
+
+- **Protocol version** is the contract between apps (and the future ESP32 handheld) and the server: the WebSocket messages and audio format in [PROTOCOL.md](PROTOCOL.md). While both sides speak the same protocol version, any app version works with any server version.
+- **New features are additive.** A newer server adds message types that older apps ignore; a newer app checks `/api/config` before using something the server may not have.
+- **Breaking changes bump the protocol version.** The server will then keep accepting the previous protocol for at least one release, and this page will say which app versions stop working and when.
+- **Server updates never need an app update on the same day.** Update the server first, then the apps.
+- **Database migrations** are listed in the "Server data changes" column. Back up the data volume before upgrading across one.
+
+## Keeping this page current (for maintainers)
+
+For every release, before tagging `vX.Y.Z`:
+
+1. Bump `versionName` / `versionCode` in `android/app/build.gradle.kts` and `version` in `server/package.json`.
+2. Add a column and a row to the matrix and test the new app against the previous server and the old app against the new server.
+3. Add a row to **Releases** and a **What changed** entry; fill in protocol, min Android, data changes and upgrade notes.
+4. If the protocol changed, bump `PROTOCOL_VERSION` in `server/src/api.js`, update [PROTOCOL.md](PROTOCOL.md), and mark incompatible cells ❌ or ⚠️.

@@ -1,4 +1,9 @@
 import QRCode from 'qrcode';
+import { readFileSync } from 'node:fs';
+
+/** Server version (package.json) and relay protocol version, reported at /api/config. See docs/COMPATIBILITY.md. */
+const SERVER_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).version;
+export const PROTOCOL_VERSION = 1;
 import {
   hashPassword, verifyPassword, dummyVerify, newTotpSecret, verifyTotp, otpauthUri,
   newRecoveryCodes, seal, unseal, sha256,
@@ -61,7 +66,7 @@ export function buildRoutes({ db, relay, store, config }) {
 
   route('GET', '/api/config', { auth: 'none' }, () => {
     const s = getSettings(db);
-    return { name: config.appName, registrationOpen: s.registration_open === '1', androidUrl: config.androidUrl };
+    return { name: config.appName, version: SERVER_VERSION, protocol: PROTOCOL_VERSION, registrationOpen: s.registration_open === '1', androidUrl: config.androidUrl };
   });
 
   route('POST', '/api/auth/signup', { auth: 'none' }, async ({ body, ip }) => {

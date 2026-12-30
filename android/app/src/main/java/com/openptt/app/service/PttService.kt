@@ -19,6 +19,8 @@ import com.openptt.app.Conn
 import com.openptt.app.MainActivity
 import com.openptt.app.Ptt
 import com.openptt.app.R
+import com.openptt.app.data.ContactRequest
+import com.openptt.app.data.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +37,7 @@ class PttService : Service() {
         private const val CH_STATUS = "status"
         private const val CH_BEEP = "beeps"
         private const val ID_STATUS = 1
+        private const val CH_REQ = "requests"
         private const val ID_BEEP = 2
 
         fun start(ctx: Context) = ContextCompat.startForegroundService(ctx, Intent(ctx, PttService::class.java))
@@ -50,6 +53,7 @@ class PttService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_STATUS, "Connection", NotificationManager.IMPORTANCE_MIN))
         nm.createNotificationChannel(NotificationChannel(CH_BEEP, "Beeps & messages", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CH_REQ, "Contact requests", NotificationManager.IMPORTANCE_HIGH))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -80,8 +84,39 @@ class PttService : Service() {
                 }
             }
         }
+        scope.launch {
+            // Pop up once per new contact request (remembered across restarts); clear pop-ups for
+            // requests handled elsewhere, and forget them so a later re-request pops up again.
+            var known = Prefs.notifiedRequests.mapNotNull { it.toIntOrNull() }.toSet()
+            var previous = emptySet<Int>()
+            Ptt.requests.collect { reqs ->
+                val nm = getSystemService(NotificationManager::class.java)
+                val ids = reqs.map { it.id }.toSet()
+                for (r in reqs) if (r.id !in known) nm.notify(RequestActionReceiver.notificationId(r.id), requestAlert(r))
+                val handled = previous - ids
+                for (id in handled) nm.cancel(RequestActionReceiver.notificationId(id))
+                known = known + ids - handled
+                previous = ids
+                Prefs.notifiedRequests = known.map { it.toString() }.toSet()
+            }
+        }
         return START_STICKY
     }
+
+    private fun requestAction(r: ContactRequest, action: String, code: Int) = PendingIntent.getBroadcast(this, code,
+        Intent(this, RequestActionReceiver::class.java).setAction(action)
+            .putExtra(RequestActionReceiver.EXTRA_ID, r.id).putExtra(RequestActionReceiver.EXTRA_HANDLE, r.handle),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    private fun requestAlert(r: ContactRequest): Notification = NotificationCompat.Builder(this, CH_REQ)
+        .setSmallIcon(R.drawable.ic_stat_ptt)
+        .setContentTitle("${r.displayName} wants to add you")
+        .setContentText("@${r.handle}. Add them back to talk, beep and message each other.")
+        .setCategory(NotificationCompat.CATEGORY_SOCIAL).setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setAutoCancel(true).setContentIntent(openApp())
+        .addAction(0, "Ignore", requestAction(r, RequestActionReceiver.ACTION_IGNORE, r.id * 2))
+        .addAction(0, "Add back", requestAction(r, RequestActionReceiver.ACTION_ACCEPT, r.id * 2 + 1))
+        .build()
 
     override fun onDestroy() {
         scope.cancel()

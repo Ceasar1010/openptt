@@ -135,7 +135,7 @@ private fun TalkScreen() {
                                 Text("@${r.handle} wants to add you", color = Muted, fontSize = 13.sp)
                             }
                             TextButton(onClick = { Ptt.contactAction { Api.ignoreRequest(r.id) } }) { Text("Ignore") }
-                            Button(onClick = { Ptt.contactAction { Api.addContact(r.handle) } }) { Text("Accept") }
+                            Button(onClick = { Ptt.contactAction { Api.addContact(r.handle) } }) { Text("Add back") }
                         }
                     }
                 }
@@ -367,6 +367,8 @@ private fun SettingsScreen() {
     var dnd by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runCatching { dnd = Api.me().optBoolean("dnd") } }
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val appVersion = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?" }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Settings", fontWeight = FontWeight.Bold, fontSize = 22.sp)
         Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
@@ -379,6 +381,7 @@ private fun SettingsScreen() {
         Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Server", fontWeight = FontWeight.SemiBold)
+                Text("OpenPTT app $appVersion · protocol 1", color = Muted, fontSize = 13.sp)
                 Text(Prefs.serverUrl, color = Muted)
                 Text("Signed in as @${Prefs.myHandle}", color = Muted)
                 Row(verticalAlignment = Alignment.CenterVertically) {
