@@ -65,6 +65,7 @@ object Ptt {
     private var releasedEarly = false
 
     fun init(ctx: Context) {
+        audio.router = com.openptt.app.audio.AudioRouter(ctx)
         app = ctx.applicationContext
         _loggedIn.value = Prefs.token != null
     }
@@ -129,6 +130,17 @@ object Ptt {
     }
 
     // ---------------- actions ----------------
+
+    /** Contact shown in the talk panel; the hardware talk button talks to them. */
+    @Volatile var currentTarget: Int? = null
+
+    /** True while Settings waits for the user to press the button they want as talk button. */
+    val learningKey = MutableStateFlow(false)
+
+    fun hardwareKeyDown() {
+        val to = currentTarget ?: return toast("Pick a contact first")
+        pressTalk(to)
+    }
 
     /** Push-to-talk pressed on a contact. */
     fun pressTalk(to: Int, forceMessage: Boolean = false) {

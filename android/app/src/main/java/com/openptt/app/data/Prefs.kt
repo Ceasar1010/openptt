@@ -24,4 +24,14 @@ object Prefs {
     var notifiedRequests: Set<String>
         get() = sp.getStringSet("notified_requests", emptySet()) ?: emptySet()
         set(v) = sp.edit().putStringSet("notified_requests", v).apply()
+
+    /** Play talk through the loudspeaker (true, default) or the earpiece. Headsets always win. */
+    var speakerOut: Boolean
+        get() = sp.getBoolean("speaker_out", true)
+        set(v) = sp.edit().putBoolean("speaker_out", v).apply()
+
+    /** Android key code that works as the talk button while the app is open; 0 = none. */
+    var pttKey: Int
+        get() = sp.getInt("ptt_key", 0)
+        set(v) = sp.edit().putInt("ptt_key", v).apply()
 }

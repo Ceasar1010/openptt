@@ -18,6 +18,9 @@ import kotlin.concurrent.thread
  * Frames are 20 ms = 320 samples = 320 mu-law bytes.
  */
 class AudioEngine {
+    /** Set once at app start; routes output to speaker / headset. */
+    var router: AudioRouter? = null
+
     companion object {
         const val RATE = 16_000
         const val FRAME = 320
@@ -35,6 +38,7 @@ class AudioEngine {
     fun startRecording(onFrame: (ByteArray) -> Unit) {
         if (recording) return
         recording = true
+        router?.touch()
         recordThread = thread(name = "ptt-mic", priority = Thread.MAX_PRIORITY) {
             val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             val rec = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, RATE, AudioFormat.CHANNEL_IN_MONO,
@@ -53,6 +57,7 @@ class AudioEngine {
                         got += n
                     }
                     if (got == FRAME) {
+                        router?.touch()
                         val out = ByteArray(FRAME)
                         MuLaw.encode(pcm, FRAME, out)
                         onFrame(out)
@@ -72,6 +77,7 @@ class AudioEngine {
 
     /** Queue mu-law audio for playback (live stream or a voice message). */
     fun play(mulaw: ByteArray, offset: Int = 0, length: Int = mulaw.size - offset) {
+        router?.touch()
         ensureTrack()
         var i = 0
         while (i < length) {
@@ -88,7 +94,7 @@ class AudioEngine {
         if (track != null) return
         val min = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val t = AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             .setAudioFormat(AudioFormat.Builder().setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
             .setBufferSizeInBytes(maxOf(min, FRAME * 2 * 6))
             .setTransferMode(AudioTrack.MODE_STREAM)
@@ -98,6 +104,7 @@ class AudioEngine {
         thread(name = "ptt-speaker", isDaemon = true) {
             while (true) {
                 val buf = playQueue.take()
+                router?.touch()
                 t.write(buf, 0, buf.size)
             }
         }

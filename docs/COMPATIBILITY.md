@@ -11,8 +11,9 @@ Which Android app works with which server, what each release changed, and what y
 
 Rows are app versions, columns are server versions.
 
-| App ↓ / Server → | 0.1.0 | 0.2.0 |
+| App ↓ / Server → | 0.1.0 | 0.2.x |
 |---|---|---|
+| **0.2.1** | ✅ Works. Encrypted badge and ping show. | ✅ Full |
 | **0.2.0** | ✅ Works. Encrypted badge and ping show. | ✅ Full |
 | **0.1.0** | ✅ Full | ✅ Works. No Encrypted badge or ping in the app. |
 
@@ -22,10 +23,16 @@ Rows are app versions, columns are server versions.
 
 | Version | Date | Protocol | Min Android | Server data changes | Upgrade notes |
 |---|---|---|---|---|---|
+| **0.2.1** | 2026-12-30 | 1 | 8.0 (API 26) | none | Installs over 0.2.0. Server: optional (no server changes). |
 | **0.2.0** | 2026-12-30 | 1 | 8.0 (API 26) | none | **App: uninstall 0.1.0 once, then install 0.2.0** (signing key changed, see below). Server: pull and restart; no migration. |
 | **0.1.0** | 2026-12-30 | 1 | 8.0 (API 26) | first release | First release. |
 
 ### What changed
+
+**0.2.1**
+- App: talk plays through the **loudspeaker** by default; wired and Bluetooth headsets are used automatically. Switch in Settings.
+- App: **hardware talk button**: hold Volume down, Volume up, or any extra button (PTT/XCover key) to talk while the app is open. Settings → Talk button.
+- App: Settings page scrolls.
 
 **0.2.0**
 - App: 🔒 Encrypted badge and live ping (ms) in the header, with explanations in Settings.

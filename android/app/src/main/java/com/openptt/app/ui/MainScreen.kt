@@ -1,8 +1,11 @@
 package com.openptt.app.ui
 
+import android.view.KeyEvent
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -94,6 +97,7 @@ private fun TalkScreen() {
 
     val usable = contacts.filter { it.mutual && !it.blocked }
     val selected = usable.firstOrNull { it.id == selectedId } ?: usable.firstOrNull()
+    LaunchedEffect(selected?.id) { Ptt.currentTarget = selected?.id }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(20.dp, 16.dp, 12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -369,7 +373,7 @@ private fun SettingsScreen() {
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val appVersion = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?" }
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Settings", fontWeight = FontWeight.Bold, fontSize = 22.sp)
         Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
             Column(Modifier.padding(16.dp)) {
@@ -412,8 +416,43 @@ private fun SettingsScreen() {
                 }
             }
         }
+        TalkControlsCard()
         OutlinedButton(onClick = { Ptt.logout() }, modifier = Modifier.fillMaxWidth()) { Text("Sign out") }
     }
+}
+
+@Composable
+private fun TalkControlsCard() {
+    var speaker by remember { mutableStateOf(Prefs.speakerOut) }
+    var key by remember { mutableStateOf(Prefs.pttKey) }
+    val learning by Ptt.learningKey.collectAsStateWithLifecycle()
+    LaunchedEffect(learning) { if (!learning) key = Prefs.pttKey }
+    Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SwitchRow("Speaker", "Play talk through the loudspeaker. Headphones and Bluetooth headsets are used automatically when connected.", speaker) {
+                speaker = it; Prefs.speakerOut = it; Ptt.audio.router?.applyRoute()
+            }
+            Text("Talk button", fontWeight = FontWeight.SemiBold)
+            Text(
+                if (learning) "Press the button you want to use…" else "Hold a phone button to talk to the selected contact: ${keyName(key)}",
+                color = if (learning) Accent else Muted, fontSize = 13.sp,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = key == 0 && !learning, onClick = { Ptt.learningKey.value = false; Prefs.pttKey = 0; key = 0 }, label = { Text("Off") })
+                FilterChip(selected = key == KeyEvent.KEYCODE_VOLUME_DOWN && !learning, onClick = { Ptt.learningKey.value = false; Prefs.pttKey = KeyEvent.KEYCODE_VOLUME_DOWN; key = Prefs.pttKey }, label = { Text("Vol −") })
+                FilterChip(selected = key == KeyEvent.KEYCODE_VOLUME_UP && !learning, onClick = { Ptt.learningKey.value = false; Prefs.pttKey = KeyEvent.KEYCODE_VOLUME_UP; key = Prefs.pttKey }, label = { Text("Vol +") })
+                FilterChip(selected = learning || key !in setOf(0, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_UP), onClick = { Ptt.learningKey.value = !learning }, label = { Text(if (learning) "Cancel" else "Other…") })
+            }
+            Text("Works while OpenPTT is open on screen. \"Other…\" lets you press any extra button, like a PTT or XCover key. The power button can't be used: Android reserves it.", color = Muted, fontSize = 12.sp)
+        }
+    }
+}
+
+private fun keyName(code: Int): String = when (code) {
+    0 -> "off"
+    KeyEvent.KEYCODE_VOLUME_DOWN -> "volume down"
+    KeyEvent.KEYCODE_VOLUME_UP -> "volume up"
+    else -> KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_").replace('_', ' ').lowercase()
 }
 
 // ---------------------------------------------------------------- bits

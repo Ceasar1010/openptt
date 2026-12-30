@@ -5,6 +5,8 @@
 * **Beep or talk direct.** By default, pressing on a contact *beeps* them. They can **Talk** (opens a two-way channel), send you to **Voicemail**, or ignore. People you trust can be set to **Allow direct talk**: press and say "hello, are you there?" and it plays on their phone right away.
 * **Voicemail & text.** Leave a voice message (up to 60 s) or a text when someone is busy or offline.
 * **Private by design.** Encrypted in transit (TLS), shown by the 🔒 Encrypted badge in the app and portal. Live audio is never stored; the admin chooses whether offline voicemail is kept at all (off / RAM / disk).
+* **Loudspeaker by default.** No holding the phone to your ear; headsets take over automatically.
+* **Hardware talk button.** Hold Volume down/up, or a rugged phone's PTT key, to talk while the app is open.
 * **Pop-up alerts.** Beeps ring as a high-priority notification, even with the screen off, with Talk / Voicemail / Ignore. Contact requests pop up too, with Add back / Ignore right in the notification.
 * **Ping display.** The app shows the round trip to your server in ms (green < 150, amber < 400, red above), so you know if there will be a delay.
 * **Your own accounts.** Email + password + mandatory 2FA (TOTP) and recovery codes. No Google or Apple login.
