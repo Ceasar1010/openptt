@@ -110,3 +110,20 @@ th { color: var(--muted); font-weight: 500; border-top: 0; }
 .ptt-big.on { background: var(--accent); color: #fff; transform: scale(1.05); }
 .ptt-big:disabled { opacity: .4; }
 @media (max-width: 700px) { .talk-grid { grid-template-columns: 1fr; } }
+
+/* Get the app */
+.top { padding-top: max(14px, env(safe-area-inset-top)); padding-left: max(24px, env(safe-area-inset-left)); padding-right: max(24px, env(safe-area-inset-right)); }
+.getapp { max-width: 640px; margin: 0 auto; }
+.platform.mine { border-color: var(--accent); }
+.platform h2 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pill.you { font-size: 12px; font-weight: 600; color: var(--accent-2); border-color: transparent; background: rgba(255, 106, 61, .14); padding: 2px 10px; border-radius: 999px; }
+a.btn { display: inline-block; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; padding: 10px 16px; border-radius: 8px; margin: 4px 8px 4px 0; }
+a.btn:hover { background: var(--accent-2); }
+.howto { padding-left: 22px; margin: 14px 0; }
+.howto li { margin-bottom: 8px; }
+.server-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 0; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; word-break: break-all; }
+.note { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; font-size: 14px; }
+.note ul { margin: 6px 0 0; padding-left: 20px; }
+.ok-note { color: var(--ok); }
+.nowrap { white-space: nowrap; }

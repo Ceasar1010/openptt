@@ -2,9 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>OpenPTT</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#171a21">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="OpenPTT">
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/app.js"></script>
 </head>
@@ -17,6 +24,7 @@
       <a href="#/contacts" data-tab="contacts">Contacts</a>
       <a href="#/account" data-tab="account">Account</a>
       <a href="#/devices" data-tab="devices">Devices</a>
+      <a href="#/app" data-tab="app">Get the app</a>
       <a href="#/admin" data-tab="admin" id="nav-admin" hidden>Admin</a>
       <button id="logout" class="link">Sign out</button>
     </nav>

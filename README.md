@@ -10,7 +10,7 @@
 * **Pop-up alerts.** Beeps ring as a high-priority notification, even with the screen off, with Talk / Voicemail / Ignore. Contact requests pop up too, with Add back / Ignore right in the notification.
 * **Ping display.** The app shows the round trip to your server in ms (green < 150, amber < 400, red above), so you know if there will be a delay.
 * **Your own accounts.** Email + password + mandatory 2FA (TOTP) and recovery codes. No Google or Apple login.
-* **Push-to-talk in the browser.** The portal's **Talk** page works like the app: hold the button (or the Space bar) to talk, answer beeps, play voicemail. Handy on a computer, or on iPhone until there is an iOS app.
+* **Push-to-talk in the browser.** The portal's **Talk** page works like the app: hold the button (or the Space bar) to talk, answer beeps, play voicemail. Handy on a computer, or on iPhone until there is an iOS app: add the site to your Home Screen and it opens like an app (the site's **Get the app** page shows how).
 * **Web portal.** Sign up, manage contacts and who may talk direct, see and revoke devices, change password, delete account. Admins control sign-ups, retention and users.
 * **Small and auditable.** Node.js server with 2 dependencies, SQLite, vanilla JS portal, Kotlin/Compose app.
 

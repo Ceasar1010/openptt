@@ -27,6 +27,7 @@ The **web Talk page** comes with the server (0.3.0 and later) and is always the 
 
 | Version | Date | Protocol | Min Android | Server data changes | Upgrade notes |
 |---|---|---|---|---|---|
+| **0.3.3** | 2026-12-30 | 1 | 8.0 (API 26) | none | Server only (app stays 0.3.2). Pull and restart. |
 | **0.3.2** | 2026-12-30 | 1 | 8.0 (API 26) | none | Installs over 0.2.0 and later. Server: optional (no server changes). |
 | **0.3.1** | 2026-12-30 | 1 | 8.0 (API 26) | none | Installs over 0.2.0 / 0.2.1. Server: pull and restart. |
 | **0.3.0** | 2026-12-30 | 1 | 8.0 (API 26) | none | Server only (app stays 0.2.1). Pull and restart; serve over https for the browser mic. |
@@ -35,6 +36,11 @@ The **web Talk page** comes with the server (0.3.0 and later) and is always the 
 | **0.1.0** | 2026-12-30 | 1 | 8.0 (API 26) | first release | First release. |
 
 ### What changed
+
+**0.3.3**
+- Server/web: new **Get the app** page (linked from sign-in and the menu) with Android download and install steps, and how to add OpenPTT to an iPhone or iPad Home Screen.
+- Server/web: the site can be installed as a Home Screen web app (manifest and app icons).
+- Server/web: browsers re-check code files after an update instead of using a cached copy for an hour.
 
 **0.3.2**
 - App: header badges and the Beep / Message / Voicemail buttons wrap to a new line on narrow screens, long handles or large fonts, instead of squeezing the ping badge.

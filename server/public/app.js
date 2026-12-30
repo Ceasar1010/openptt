@@ -69,13 +69,13 @@ const fmtDate = (ms) => new Date(ms).toLocaleString();
 const render = (...nodes) => { $view.replaceChildren(...nodes.filter(Boolean)); window.scrollTo(0, 0); };
 
 // ---------- routing ----------
-const routes = { login: viewLogin, signup: viewSignup, talk: viewTalk, contacts: viewContacts, account: viewAccount, devices: viewDevices, admin: viewAdmin };
+const routes = { app: viewGetApp, login: viewLogin, signup: viewSignup, talk: viewTalk, contacts: viewContacts, account: viewAccount, devices: viewDevices, admin: viewAdmin };
 
 async function route() {
   const name = (location.hash.replace(/^#\/?/, '') || (me ? 'talk' : 'login')).split('?')[0];
-  const needsAuth = !['login', 'signup'].includes(name);
+  const needsAuth = !['login', 'signup', 'app'].includes(name);
   if (needsAuth && !me) return go('login');
-  if (!needsAuth && me) return go('talk');
+  if (['login', 'signup'].includes(name) && me) return go('talk');
   if (me) startPtt();
   document.getElementById('nav').hidden = !me;
   document.getElementById('nav-admin').hidden = !me?.isAdmin;
@@ -83,6 +83,60 @@ async function route() {
   await (routes[name] ?? viewTalk)();
 }
 const go = (name) => { if (location.hash !== `#/${name}`) location.hash = `#/${name}`; else route(); };
+
+// ---------- get the app (public) ----------
+function viewGetApp() {
+  const ua = navigator.userAgent;
+  const isAndroid = /Android/.test(ua);
+  const isIOS = !isAndroid && (/iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const server = location.origin;
+  const releases = config.androidUrl;
+  const apk = /github\.com\/[^/]+\/[^/]+\/releases\/latest\/?$/.test(releases) ? releases.replace(/\/$/, '') + '/download/openptt.apk' : releases;
+  const ol = (...items) => h('ol', { class: 'howto' }, items.map((i) => h('li', {}, ...[].concat(i))));
+  const copyBtn = h('button', { class: 'ghost small', type: 'button' }, 'Copy');
+  copyBtn.addEventListener('click', async () => { try { await navigator.clipboard.writeText(server); toast('Server address copied'); } catch { toast(server); } });
+  const serverRow = h('p', { class: 'server-row' }, 'Server address: ', h('code', {}, server), ' ', copyBtn);
+
+  const android = h('section', { class: 'card platform' + (isAndroid ? ' mine' : ''), id: 'android' },
+    h('h2', {}, '\u{1F916} Android app', isAndroid ? h('span', { class: 'pill you' }, 'Your device') : null),
+    h('p', { class: 'muted' }, 'Full app: beeps and voicemail pop up even when the screen is off, speakerphone by default, and you can use a volume key as the talk button. Android 8.0 or newer.'),
+    h('p', {}, h('a', { class: 'btn', href: apk, rel: 'noopener' }, '\u2B07 Download openptt.apk'), ' ', h('a', { class: 'nowrap', href: releases, target: '_blank', rel: 'noopener' }, 'All versions')),
+    ol(
+      'Tap Download above (or open this page on your phone). Chrome may warn that the file could be harmful: tap Download anyway.',
+      'Open the downloaded file. If Android asks, allow "Install unknown apps" for your browser, then go back and tap Install.',
+      ['Open OpenPTT. Server: ', h('b', {}, server), ', then your email, password and 6-digit 2FA code.'],
+      'Allow the microphone and notifications when asked.',
+      'Updates install over the top: download the new APK and tap Install. Your contacts stay on the server.'),
+    serverRow);
+
+  const iphone = h('section', { class: 'card platform' + (isIOS ? ' mine' : ''), id: 'iphone' },
+    h('h2', {}, '\u{1F34E} iPhone and iPad', isIOS ? h('span', { class: 'pill you' }, 'Your device') : null),
+    standalone && isIOS ? h('p', { class: 'ok-note' }, '\u2705 You\u2019re already using OpenPTT from your Home Screen.') : null,
+    h('p', { class: 'muted' }, 'There\u2019s no App Store app yet, but this website works as one. Add it to your Home Screen and it opens full-screen with its own icon, like any other app.'),
+    ol(
+      ['Open ', h('b', {}, server), ' in ', h('b', {}, 'Safari'), ' (on iOS 16.4+ Chrome and Edge work too).'],
+      ['Tap the ', h('b', {}, 'Share'), ' button (the square with an arrow pointing up). On iPhone it\u2019s at the bottom; on iPad, top right.'],
+      ['Scroll down and tap ', h('b', {}, 'Add to Home Screen'), '. If you don\u2019t see it, tap Edit Actions to add it.'],
+      ['Keep the name ', h('b', {}, 'OpenPTT'), ', turn on ', h('b', {}, 'Open as Web App'), ' if it\u2019s shown, and tap ', h('b', {}, 'Add'), '.'],
+      'Open OpenPTT from the new icon and sign in with your email, password and 2FA code.',
+      ['Go to ', h('b', {}, 'Talk'), ' and allow the microphone when asked. Hold the big button to talk.']),
+    h('div', { class: 'note' },
+      h('b', {}, 'Good to know on iPhone'),
+      h('ul', {},
+        h('li', {}, 'OpenPTT on iPhone only receives beeps and talk while it\u2019s open on screen. If you switch apps or lock the phone, it goes offline until you open it again, so contacts can leave you voicemail instead.'),
+        h('li', {}, 'If you can\u2019t hear talk, check the silent switch (or Action button) and turn the volume up.'),
+        h('li', {}, 'iOS may ask for the microphone again after the app has been closed for a while.'))));
+
+  render(h('div', { class: 'getapp' },
+    h('h1', {}, 'Get the app'),
+    h('p', { class: 'sub' }, `Push-to-talk with ${config.name} on your phone. Everything travels encrypted to this server.`),
+    ...(isIOS ? [iphone, android] : [android, iphone]),
+    h('section', { class: 'card' },
+      h('h2', {}, '\u{1F4BB} Computer'),
+      h('p', { class: 'muted' }, 'No install needed: sign in on this website and use the Talk tab. Hold the button or the Space bar to talk.')),
+    me ? null : h('p', { class: 'muted' }, h('a', { href: '#/login' }, 'Sign in'), config.registrationOpen ? [' or ', h('a', { href: '#/signup' }, 'create an account')] : null)));
+}
 
 // ---------- auth views ----------
 function viewLogin() {
@@ -102,7 +156,8 @@ function viewLogin() {
     h('h1', {}, 'Sign in'),
     h('p', { class: 'sub' }, `Manage your ${config.name} contacts, devices and account.`),
     h('div', { class: 'card' }, f),
-    config.registrationOpen ? h('p', { class: 'muted' }, 'New here? ', h('a', { href: '#/signup' }, 'Create an account')) : h('p', { class: 'muted' }, 'Sign-ups are closed on this server.')));
+    config.registrationOpen ? h('p', { class: 'muted' }, 'New here? ', h('a', { href: '#/signup' }, 'Create an account')) : h('p', { class: 'muted' }, 'Sign-ups are closed on this server.'),
+    h('p', { class: 'muted' }, '\u{1F4F1} ', h('a', { href: '#/app' }, 'Get the app for Android or iPhone'))));
 }
 
 function viewSignup() {
@@ -246,7 +301,7 @@ async function viewAccount() {
   render(h('h1', {}, 'Account'), h('p', { class: 'sub' }, 'Your profile and security.'),
     h('div', { class: 'card' }, h('h2', {}, 'Profile'), profile),
     h('div', { class: 'card' }, h('h2', {}, 'Availability'), dnd),
-    h('div', { class: 'card' }, h('h2', {}, 'Get the app'), h('p', { class: 'muted' }, 'Install the Android app and sign in with this email, password and your 2FA code. Server address: ', h('b', {}, location.origin)), h('a', { href: config.androidUrl, target: '_blank', rel: 'noopener' }, 'Download for Android →')),
+    h('div', { class: 'card' }, h('h2', {}, 'Get the app'), h('p', { class: 'muted' }, 'Android app, or add this site to your iPhone Home Screen.'), h('a', { href: '#/app' }, 'How to install →')),
     h('div', { class: 'card' }, h('h2', {}, 'Password'), pw),
     h('div', { class: 'card' }, h('h2', {}, 'Recovery codes'), rc),
     h('div', { class: 'card' }, h('h2', {}, 'Delete account'), h('p', { class: 'muted' }, 'Removes your account, contacts and any held messages from this server.'), del));
