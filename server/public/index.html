@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenPTT</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/"><img src="/icon.svg" alt="" width="28" height="28"><span id="app-name">OpenPTT</span></a>
+    <nav id="nav" hidden>
+      <a href="#/contacts" data-tab="contacts">Contacts</a>
+      <a href="#/account" data-tab="account">Account</a>
+      <a href="#/devices" data-tab="devices">Devices</a>
+      <a href="#/admin" data-tab="admin" id="nav-admin" hidden>Admin</a>
+      <button id="logout" class="link">Sign out</button>
+    </nav>
+  </header>
+  <main id="view" aria-live="polite"></main>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

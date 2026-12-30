@@ -1,0 +1,84 @@
+# OpenPTT
+
+**Free, open-source, self-hosted push-to-talk.** Run your own relay in one Docker container, manage your account in the browser, and talk from an Android app: hold the button and your contact hears you, or they get a *beep* and decide.
+
+* **Beep or talk direct.** By default, pressing on a contact *beeps* them. They can **Talk** (opens a two-way channel), send you to **Voicemail**, or ignore. People you trust can be set to **Allow direct talk**: press and say "hello, are you there?" and it plays on their phone right away.
+* **Voicemail & text.** Leave a voice message (up to 60 s) or a text when someone is busy or offline.
+* **Private by design.** TLS in transit; live audio is never stored. Offline messages are held in RAM only, until delivered, unless the admin turns on retention.
+* **Your own accounts.** Email + password + mandatory 2FA (TOTP) and recovery codes. No Google or Apple login.
+* **Web portal.** Sign up, manage contacts and who may talk direct, see and revoke devices, change password, delete account. Admins control sign-ups, retention and users.
+* **Small and auditable.** Node.js server with 2 dependencies, SQLite, vanilla JS portal, Kotlin/Compose app.
+
+```
+ Android app ──wss──┐
+ Android app ──wss──┼──► reverse proxy (TLS) ──► openptt container ──► SQLite (accounts/contacts only)
+ Browser ─────https─┘     Caddy / NPM / Tunnel      relay + API + portal
+```
+
+## Quick start (server)
+
+Requirements: Linux host with Docker + Compose, a domain pointing at it, and ports 80/443 reachable (or Nginx Proxy Manager / Cloudflare Tunnel).
+
+```bash
+git clone https://github.com/YOUR-GITHUB/openptt.git
+cd openptt/deploy
+./install.sh
+```
+
+The installer asks for your domain, admin email and how traffic reaches the server, writes `.env` (with a random `APP_SECRET`) and starts the stack. Then open `https://your-domain`, sign up with the admin email, and scan the 2FA QR code.
+
+**Full step-by-step guide, with checks for every step:** see the setup guide (also as a PDF in `docs/`).
+
+Other ways to run it:
+* **Portainer:** paste `deploy/docker-compose.portainer.yml` as a stack.
+* **Nginx Proxy Manager:** run without the Caddy profile, then add a proxy host → `http://<server-LAN-IP>:8787`, turn on **Websockets Support** and a Let's Encrypt certificate with **Force SSL**.
+
+## Android app
+
+Download `openptt.apk` from the [Releases](../../releases) page (built by GitHub Actions), allow install from unknown sources, enter your server address and sign in.
+
+Build it yourself: open `android/` in Android Studio, or run `./gradlew assembleDebug`.
+
+## Configuration (`deploy/.env`)
+
+| Variable | Meaning |
+|---|---|
+| `DOMAIN`, `PUBLIC_URL` | Your public hostname / URL |
+| `APP_SECRET` | ≥ 32 random chars. Encrypts 2FA secrets. **Back it up; don't change it.** |
+| `ADMIN_EMAIL` | The account signing up with this email is admin |
+| `CHANNEL_MINUTES` | How long a channel stays open after a beep is accepted (default 10) |
+| `BIND_IP`, `HOST_PORT` | Where the container is exposed when you use your own proxy |
+| `ANDROID_DOWNLOAD_URL` | "Download app" link in the portal |
+
+Retention (off / RAM / disk) and sign-ups are changed live in the **Admin** page.
+
+## Development
+
+```bash
+cd server && npm install && npm test          # end-to-end tests
+APP_SECRET=$(openssl rand -hex 32) DB_PATH=./dev.db PORT=8080 npm start
+```
+The Android emulator reaches your Mac's dev server at `http://10.0.2.2:8080`.
+
+Protocol for new clients (web, desktop, ESP32): [`docs/PROTOCOL.md`](docs/PROTOCOL.md). Security model: [`SECURITY.md`](SECURITY.md).
+
+## Roadmap
+
+**Security**
+- [ ] End-to-end encryption (per-device keys; the server relays bytes it can't read)
+- [ ] Passkey (WebAuthn) sign-in
+- [ ] Certificate pinning in the app; new-device sign-in alerts
+- [ ] Optional WireGuard / pre-shared access in front of the server; fail2ban rules
+
+**Features**
+- [ ] Opus codec (≈ 8× less data than µ-law)
+- [ ] Group channels
+- [ ] Home-screen PTT widget; volume-key and Bluetooth PTT button support
+- [ ] Wake-ups when the app is closed via UnifiedPush (no Google)
+- [ ] Read / heard receipts
+- [ ] ESP32-S3 handheld client (same protocol)
+- [ ] iOS app
+
+## License
+
+[AGPL-3.0](LICENSE): free to use, change and self-host. If you run a modified version for others, share your changes.

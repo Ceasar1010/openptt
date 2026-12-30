@@ -1,0 +1,17 @@
+{
+  "name": "openptt-server",
+  "version": "0.1.0",
+  "description": "OpenPTT relay server: encrypted push-to-talk relay with a web account portal",
+  "type": "module",
+  "main": "src/index.js",
+  "license": "AGPL-3.0-or-later",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "ws": "^8.18.0"
+  }
+}

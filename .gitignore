@@ -1,0 +1,15 @@
+node_modules/
+*.db
+*.db-*
+.env
+deploy/.env
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+*.jks
+*.keystore
+.DS_Store

@@ -1,0 +1,9 @@
+# Caddy gets and renews a Let's Encrypt certificate for DOMAIN automatically.
+{$DOMAIN} {
+	encode zstd gzip
+	header -Server
+	reverse_proxy openptt:8080
+	log {
+		output discard
+	}
+}
