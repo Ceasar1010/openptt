@@ -20,7 +20,7 @@
 Requirements: Linux host with Docker + Compose, a domain pointing at it, and ports 80/443 reachable (or Nginx Proxy Manager / Cloudflare Tunnel).
 
 ```bash
-git clone https://github.com/YOUR-GITHUB/openptt.git
+git clone https://github.com/Ceasar1010/openptt.git
 cd openptt/deploy
 ./install.sh
 ```
@@ -35,7 +35,7 @@ Other ways to run it:
 
 ## Android app
 
-Download `openptt.apk` from the [Releases](../../releases) page (built by GitHub Actions), allow install from unknown sources, enter your server address and sign in.
+Download `openptt.apk` from the [Releases](https://github.com/Ceasar1010/openptt/releases) page (built by GitHub Actions), allow install from unknown sources, enter your server address and sign in.
 
 Build it yourself: open `android/` in Android Studio, or run `./gradlew assembleDebug`.
 

@@ -16,7 +16,7 @@ fi
 
 if [[ -z "${SKIP_ENV:-}" ]]; then
   say "1/4  Your domain"
-  read -rp "Domain (e.g. ptt.jamandre.com): " DOMAIN
+  read -rp "Domain (e.g. ptt.example.com): " DOMAIN
   say "2/4  Admin account"
   read -rp "Email you will sign up with (becomes admin): " ADMIN_EMAIL
   say "3/4  How will the internet reach this server?"
@@ -26,7 +26,7 @@ if [[ -z "${SKIP_ENV:-}" ]]; then
   read -rp "Choose 1, 2 or 3: " MODE
   BIND_IP=127.0.0.1
   if [[ "$MODE" == "3" ]]; then
-    read -rp "This machine's LAN IP the proxy should reach (e.g. 10.99.1.3): " BIND_IP
+    read -rp "This machine's LAN IP the proxy should reach (e.g. 192.168.1.10): " BIND_IP
   fi
   say "4/4  Writing .env"
   cat > .env <<ENV

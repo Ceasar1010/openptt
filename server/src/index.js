@@ -23,7 +23,7 @@ export function loadConfig(env = process.env) {
     adminEmail: (env.ADMIN_EMAIL ?? '').trim(),
     trustProxy: env.TRUST_PROXY === '1',
     channelMinutes: Number(env.CHANNEL_MINUTES ?? 10),
-    androidUrl: env.ANDROID_DOWNLOAD_URL ?? 'https://github.com/openptt/openptt/releases/latest',
+    androidUrl: env.ANDROID_DOWNLOAD_URL ?? 'https://github.com/Ceasar1010/openptt/releases/latest',
   };
   if (cfg.appSecret.length < 32) throw new Error('APP_SECRET must be set to a random string of at least 32 characters (try: openssl rand -hex 32)');
   return cfg;
