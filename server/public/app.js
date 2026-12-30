@@ -1,5 +1,7 @@
 // OpenPTT web portal. No framework, no external scripts. All user data is inserted with textContent.
 
+import { WebPtt, decodeMulaw } from './ptt.js';
+
 const $view = document.getElementById('view');
 let config = { name: 'OpenPTT', registrationOpen: true };
 
@@ -67,17 +69,18 @@ const fmtDate = (ms) => new Date(ms).toLocaleString();
 const render = (...nodes) => { $view.replaceChildren(...nodes.filter(Boolean)); window.scrollTo(0, 0); };
 
 // ---------- routing ----------
-const routes = { login: viewLogin, signup: viewSignup, contacts: viewContacts, account: viewAccount, devices: viewDevices, admin: viewAdmin };
+const routes = { login: viewLogin, signup: viewSignup, talk: viewTalk, contacts: viewContacts, account: viewAccount, devices: viewDevices, admin: viewAdmin };
 
 async function route() {
-  const name = (location.hash.replace(/^#\/?/, '') || (me ? 'contacts' : 'login')).split('?')[0];
+  const name = (location.hash.replace(/^#\/?/, '') || (me ? 'talk' : 'login')).split('?')[0];
   const needsAuth = !['login', 'signup'].includes(name);
   if (needsAuth && !me) return go('login');
-  if (!needsAuth && me) return go('contacts');
+  if (!needsAuth && me) return go('talk');
+  if (me) startPtt();
   document.getElementById('nav').hidden = !me;
   document.getElementById('nav-admin').hidden = !me?.isAdmin;
   for (const a of document.querySelectorAll('nav a')) a.classList.toggle('active', a.dataset.tab === name);
-  await (routes[name] ?? viewContacts)();
+  await (routes[name] ?? viewTalk)();
 }
 const go = (name) => { if (location.hash !== `#/${name}`) location.hash = `#/${name}`; else route(); };
 
@@ -89,7 +92,7 @@ function viewLogin() {
   const f = form(async (v) => {
     const res = await api('POST', '/api/auth/login', { email: v.email, password: v.password, code: step === 2 ? v.code : undefined, client: 'web' });
     if (res.needCode) { step = 2; codeField.hidden = false; codeField.querySelector('input').focus(); return; }
-    me = res.user; go('contacts');
+    me = res.user; go('talk');
   },
   field('Email', { name: 'email', type: 'email', autocomplete: 'username', required: true }),
   field('Password', { name: 'password', type: 'password', autocomplete: 'current-password', required: true }),
@@ -143,7 +146,7 @@ function viewSignup() {
       h('div', { class: 'codes' }, codes.map((c) => h('span', {}, c))),
       h('div', { class: 'row' },
         h('button', { class: 'ghost', type: 'button', onclick: () => { navigator.clipboard.writeText(codes.join('\n')); toast('Copied'); } }, 'Copy'),
-        h('button', { type: 'button', onclick: async () => { me = await api('GET', '/api/me'); go('contacts'); } }, "I've saved them"))));
+        h('button', { type: 'button', onclick: async () => { me = await api('GET', '/api/me'); go('talk'); } }, "I've saved them"))));
 
   step1();
 }
@@ -307,10 +310,175 @@ async function viewAdmin() {
         h('tbody', {}, users.map(userRow)))));
 }
 
+// ---------- talk (push-to-talk in the browser) ----------
+let ptt = null;
+const T = { status: 'offline', ping: null, contacts: [], selected: null, talk: { state: 'idle' }, incoming: new Set(),
+  beeps: [], inbox: [], els: null };
+
+function startPtt() {
+  if (ptt) return;
+  ptt = new WebPtt({
+    state: (s) => {
+      T.status = s;
+      if (s === 'signedout') { stopPtt(); me = null; go('login'); return; }
+      if (s !== 'online') T.ping = null;
+      paintTalk();
+    },
+    ready: () => loadTalkContacts(),
+    presence: () => paintTalk(),
+    contacts: () => loadTalkContacts(),
+    ping: (ms) => { T.ping = ms; paintStatus(); },
+    talk: (t) => { T.talk = t; paintTalk(); },
+    incoming: ({ from, talking }) => { talking ? T.incoming.add(from) : T.incoming.delete(from); paintTalk(); },
+    beep: (from) => {
+      if (!T.beeps.includes(from)) T.beeps.push(from);
+      notify(`${nameOf(from)} is beeping you`, 'Open OpenPTT to talk, send to voicemail or ignore.');
+      paintTalk();
+    },
+    beepGone: (from) => { T.beeps = T.beeps.filter((b) => b !== from); paintTalk(); },
+    beepAnswer: ({ from, action }) => toast({ accept: `${nameOf(from)} accepted. Hold to talk.`,
+      voicemail: `${nameOf(from)} asked for a voicemail. Use “Hold for voicemail”.`, decline: `${nameOf(from)} can't talk right now.` }[action] ?? ''),
+    message: (item) => {
+      T.inbox.unshift(item);
+      notify(item.kind === 'voice' ? `Voice message from ${nameOf(item.from)}` : `${nameOf(item.from)}: ${item.body}`, '');
+      paintTalk();
+    },
+    notice: (text) => text && toast(text),
+  });
+  ptt.connect();
+}
+
+function stopPtt() { ptt?.close(); ptt = null; T.status = 'offline'; T.inbox = []; T.beeps = []; T.incoming.clear(); }
+
+async function loadTalkContacts() {
+  const data = await api('GET', '/api/contacts').catch(() => null);
+  if (!data) return;
+  T.contacts = data.contacts.filter((c) => c.mutual && !c.blocked);
+  if (!T.contacts.some((c) => c.id === T.selected)) T.selected = T.contacts[0]?.id ?? null;
+  paintTalk();
+}
+
+const nameOf = (id) => { const c = T.contacts.find((x) => x.id === id); return c ? (c.nickname || c.displayName) : 'Someone'; };
+
+function notify(title, body) {
+  document.title = `🔔 ${config.name}`;
+  if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification(title, { body, icon: '/icon.svg' });
+}
+window.addEventListener('focus', () => { document.title = config.name; });
+
+async function viewTalk() {
+  startPtt();
+  const holdBtn = (label, cls, message) => {
+    const b = h('button', { class: cls, type: 'button' }, label);
+    const down = (e) => { e.preventDefault(); if (T.selected) ptt.press(T.selected, message); };
+    const up = () => ptt.release();
+    b.addEventListener('pointerdown', (e) => { b.setPointerCapture(e.pointerId); down(e); });
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+    return b;
+  };
+  const els = {
+    status: h('div', { class: 'row talk-status' }),
+    sound: h('div', { class: 'card sound-bar' },
+      h('div', { class: 'grow' }, h('b', {}, 'Turn on sound and microphone'),
+        h('div', { class: 'muted' }, 'Browsers need one click before a page can play sound or use the mic.')),
+      h('button', { type: 'button', onclick: async () => {
+        await ptt.unlock(); await ptt.ensureMic();
+        if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+        paintTalk();
+      } }, 'Turn on')),
+    beeps: h('div'),
+    list: h('ul', { class: 'list talk-list' }),
+    panelText: h('p', { class: 'muted', style: 'text-align:center;margin:0 0 14px' }),
+    big: holdBtn('HOLD', 'ptt-big', false),
+    extra: h('div', { class: 'row', style: 'justify-content:center' }),
+    inbox: h('div'),
+  };
+  els.extra.append(
+    h('button', { class: 'ghost small', type: 'button', onclick: () => T.selected && ptt.beep(T.selected) }, '🔔 Beep'),
+    h('button', { class: 'ghost small', type: 'button', onclick: () => {
+      if (!T.selected) return; const body = prompt(`Text to ${nameOf(T.selected)}`); if (body) ptt.text(T.selected, body);
+    } }, '💬 Text'),
+    holdBtn('🎙 Hold for voicemail', 'ghost small', true));
+  T.els = els;
+  render(
+    h('h1', {}, 'Talk'),
+    els.status,
+    els.sound,
+    els.beeps,
+    h('div', { class: 'talk-grid' },
+      h('div', { class: 'card' }, h('h2', {}, 'Contacts'), els.list),
+      h('div', { class: 'card talk-panel' }, els.panelText, els.big,
+        h('p', { class: 'muted', style: 'text-align:center;margin:12px 0' }, 'Or hold the Space bar.'), els.extra)),
+    h('div', { class: 'card' }, h('h2', {}, 'Inbox'),
+      h('p', { class: 'muted' }, 'Messages that arrive while this page is open. Nothing is saved in the browser.'), els.inbox));
+  if (ptt.ws?.readyState === 1) loadTalkContacts();
+  paintTalk();
+}
+
+function paintStatus() {
+  const e = T.els; if (!e?.status.isConnected) return;
+  const label = { online: `Online as @${me?.handle}`, connecting: 'Connecting…', offline: 'Offline. Reconnecting…' }[T.status] ?? '';
+  const pingCls = T.ping == null ? 'pill' : T.ping < 150 ? 'pill ok' : T.ping < 400 ? 'pill warn' : 'pill bad';
+  e.status.replaceChildren(h('span', { class: T.status === 'online' ? 'dot on' : 'dot' }), h('span', {}, label),
+    T.ping != null ? h('span', { class: pingCls, title: 'Round trip to the server. Under 150 ms feels instant.' }, `${T.ping} ms`) : null);
+}
+
+function paintTalk() {
+  const e = T.els; if (!e?.list.isConnected) return;
+  paintStatus();
+  e.sound.hidden = !!ptt?.soundReady && !!ptt?.node;
+  e.beeps.replaceChildren(...T.beeps.map((from) => h('div', { class: 'card beep-card row' },
+    h('div', { class: 'grow' }, h('b', {}, `${nameOf(from)} is beeping you`), h('div', { class: 'muted' }, 'They want to talk.')),
+    h('button', { type: 'button', onclick: () => { ptt.answer(from, 'accept'); T.selected = from; T.beeps = T.beeps.filter((b) => b !== from); paintTalk(); } }, 'Talk'),
+    h('button', { class: 'ghost', type: 'button', onclick: () => { ptt.answer(from, 'voicemail'); T.beeps = T.beeps.filter((b) => b !== from); paintTalk(); } }, 'Voicemail'),
+    h('button', { class: 'ghost', type: 'button', onclick: () => { ptt.answer(from, 'decline'); T.beeps = T.beeps.filter((b) => b !== from); paintTalk(); } }, 'Ignore'))));
+
+  e.list.replaceChildren(...(T.contacts.length ? T.contacts.map((c) => {
+    const online = ptt?.online.has(c.id);
+    const sub = T.incoming.has(c.id) ? h('div', { class: 'talking' }, '🔊 Talking…')
+      : h('div', { class: c.canTalkDirect ? 'muted ok-text' : 'muted' }, !online ? 'Offline: hold to leave a message' : c.canTalkDirect ? 'Press to talk direct' : 'Press to beep');
+    return h('li', { class: c.id === T.selected ? 'row talk-item sel' : 'row talk-item', onclick: () => { T.selected = c.id; paintTalk(); } },
+      h('span', { class: online ? 'dot on' : 'dot' }), h('div', { class: 'avatar' }, initials(c.nickname || c.displayName)),
+      h('div', { class: 'grow' }, h('div', { class: 'name' }, c.nickname || c.displayName), sub));
+  }) : [h('li', { class: 'muted' }, 'No contacts yet. Add people on the Contacts tab; you both need to add each other.')]));
+
+  const sel = T.contacts.find((c) => c.id === T.selected);
+  const t = T.talk;
+  const active = t.state === 'talking';
+  e.panelText.textContent = !sel ? 'Pick a contact.'
+    : active && t.mode === 'message' ? `Recording a message for ${nameOf(t.to)}…`
+    : active ? `Talking to ${nameOf(t.to)}`
+    : t.state === 'requesting' ? 'Connecting…'
+    : !ptt?.online.has(sel.id) ? `${nameOf(sel.id)} is offline. Hold to leave a message.`
+    : sel.canTalkDirect ? `Hold to talk to ${nameOf(sel.id)}` : `Press to beep ${nameOf(sel.id)}`;
+  e.big.textContent = active ? 'RELEASE' : 'HOLD';
+  e.big.classList.toggle('on', active);
+  e.big.disabled = !sel || T.status !== 'online';
+
+  e.inbox.replaceChildren(...(T.inbox.length ? [h('ul', { class: 'list' }, T.inbox.map((m) => h('li', { class: 'row' },
+    h('div', { class: 'avatar' }, initials(nameOf(m.from))),
+    h('div', { class: 'grow' }, h('div', { class: 'name' }, nameOf(m.from)),
+      h('div', { class: 'muted' }, m.kind === 'voice' ? `Voice message · ${(m.audio.length / 16000).toFixed(1)} s · ${fmtDate(m.at)}` : `${m.body} · ${fmtDate(m.at)}`)),
+    m.kind === 'voice' ? h('button', { class: 'small', type: 'button', onclick: async () => { await ptt.unlock(); ptt.playMulaw(m.audio); } }, '▶ Play') : null)))]
+    : [h('p', { class: 'muted' }, 'Nothing yet.')]));
+}
+
+// Hold Space to talk on the Talk page (not while typing).
+let spaceDown = false;
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'Space' || e.repeat || spaceDown || !T.els?.list.isConnected) return;
+  if (e.target.closest?.('input, textarea, select, button')) return;
+  e.preventDefault(); spaceDown = true;
+  if (T.selected && T.status === 'online') ptt.press(T.selected, false);
+});
+window.addEventListener('keyup', (e) => { if (e.code === 'Space' && spaceDown) { spaceDown = false; ptt?.release(); } });
+window.addEventListener('blur', () => { if (spaceDown) { spaceDown = false; ptt?.release(); } });
+
 // ---------- boot ----------
-document.getElementById('logout').addEventListener('click', async () => { await api('POST', '/api/auth/logout', {}).catch(() => {}); me = null; go('login'); });
+document.getElementById('logout').addEventListener('click', async () => { await api('POST', '/api/auth/logout', {}).catch(() => {}); stopPtt(); me = null; go('login'); });
 window.addEventListener('hashchange', () => route().catch(handleErr));
-function handleErr(e) { if (e.status === 401) { me = null; go('login'); } else toast(e.message); }
+function handleErr(e) { if (e.status === 401) { stopPtt(); me = null; go('login'); } else toast(e.message); }
 
 (async () => {
   config = await api('GET', '/api/config').catch(() => config);

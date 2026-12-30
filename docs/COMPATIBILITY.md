@@ -11,11 +11,13 @@ Which Android app works with which server, what each release changed, and what y
 
 Rows are app versions, columns are server versions.
 
-| App ↓ / Server → | 0.1.0 | 0.2.x |
-|---|---|---|
-| **0.2.1** | ✅ Works. Encrypted badge and ping show. | ✅ Full |
-| **0.2.0** | ✅ Works. Encrypted badge and ping show. | ✅ Full |
-| **0.1.0** | ✅ Full | ✅ Works. No Encrypted badge or ping in the app. |
+| App ↓ / Server → | 0.1.0 | 0.2.x | 0.3.0 |
+|---|---|---|---|
+| **0.2.1** | ✅ Works. Encrypted badge and ping show. | ✅ Full | ✅ Full |
+| **0.2.0** | ✅ Works. Encrypted badge and ping show. | ✅ Full | ✅ Full |
+| **0.1.0** | ✅ Full | ✅ Works. No Encrypted badge or ping in the app. | ✅ Works. No Encrypted badge or ping in the app. |
+
+The **web Talk page** comes with the server (0.3.0 and later) and is always the same version as the server.
 
 ✅ full or works · ⚠️ works with limits (see notes) · ❌ not compatible
 
@@ -23,11 +25,17 @@ Rows are app versions, columns are server versions.
 
 | Version | Date | Protocol | Min Android | Server data changes | Upgrade notes |
 |---|---|---|---|---|---|
+| **0.3.0** | 2026-12-30 | 1 | 8.0 (API 26) | none | Server only (app stays 0.2.1). Pull and restart; serve over https for the browser mic. |
 | **0.2.1** | 2026-12-30 | 1 | 8.0 (API 26) | none | Installs over 0.2.0. Server: optional (no server changes). |
 | **0.2.0** | 2026-12-30 | 1 | 8.0 (API 26) | none | **App: uninstall 0.1.0 once, then install 0.2.0** (signing key changed, see below). Server: pull and restart; no migration. |
 | **0.1.0** | 2026-12-30 | 1 | 8.0 (API 26) | first release | First release. |
 
 ### What changed
+
+**0.3.0**
+- Server/portal: **push-to-talk in the browser** (portal → Talk): hold-to-talk button or Space bar, beeps with Talk / Voicemail / Ignore, texts, voicemail, inbox, ping. Same protocol and audio as the app.
+- Server: browsers sign the WebSocket in with the portal cookie, only from the server's own origin.
+- Server image: Node 26 LTS; npm/npx/corepack removed from the runtime image; weekly rebuild with Alpine fixes; Trivy scan before publishing.
 
 **0.2.1**
 - App: talk plays through the **loudspeaker** by default; wired and Bluetooth headsets are used automatically. Switch in Settings.

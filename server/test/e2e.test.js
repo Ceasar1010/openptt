@@ -182,3 +182,40 @@ test('config reports server and protocol version (docs/COMPATIBILITY.md)', async
   assert.equal(r.body.version, pkg.version);
   assert.equal(r.body.protocol, 1);
 });
+
+test('browser websocket signs in with its session cookie, only from our own origin', async () => {
+  const u = await makeUser('webby');
+  // Web login (cookie). The signup code used this time step, so use the next one (allowed window).
+  const r = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'webby@example.com', password: 'correct horse battery', code: hotp(u.secret, currentStep() + 1) }) });
+  assert.equal(r.status, 200);
+  const cookie = r.headers.get('set-cookie').split(';')[0];
+  const wsUrl = base.replace('http', 'ws') + '/ws';
+
+  const ready = await new Promise((res, rej) => {
+    const ws = new WebSocket(wsUrl, { headers: { cookie, origin: base } });
+    ws.on('message', (d) => { const m = JSON.parse(d.toString()); if (m.type === 'ready') { ws.close(); res(m); } });
+    ws.on('error', rej);
+  });
+  assert.equal(ready.handle, 'webby');
+
+  // Another site's page riding the cookie is refused before the upgrade.
+  const status = await new Promise((res) => {
+    const ws = new WebSocket(wsUrl, { headers: { cookie, origin: 'https://evil.example' } });
+    ws.on('unexpected-response', (_req, resp) => res(resp.statusCode));
+    ws.on('open', () => res('opened'));
+    ws.on('error', () => {});
+  });
+  assert.equal(status, 403);
+
+  // A stale cookie gets auth_failed + 4001 so the page can send the user to sign in.
+  const closed = await new Promise((res) => {
+    const ws = new WebSocket(wsUrl, { headers: { cookie: cookie.replace(/=.*/, '=stale'), origin: base } });
+    ws.on('close', (code) => res(code));
+    ws.on('error', () => {});
+  });
+  assert.equal(closed, 4001);
+
+  const pp = (await fetch(base + '/')).headers.get('permissions-policy');
+  assert.match(pp, /microphone=\(self\)/);
+});

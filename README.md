@@ -10,6 +10,7 @@
 * **Pop-up alerts.** Beeps ring as a high-priority notification, even with the screen off, with Talk / Voicemail / Ignore. Contact requests pop up too, with Add back / Ignore right in the notification.
 * **Ping display.** The app shows the round trip to your server in ms (green < 150, amber < 400, red above), so you know if there will be a delay.
 * **Your own accounts.** Email + password + mandatory 2FA (TOTP) and recovery codes. No Google or Apple login.
+* **Push-to-talk in the browser.** The portal's **Talk** page works like the app: hold the button (or the Space bar) to talk, answer beeps, play voicemail. Handy on a computer, or on iPhone until there is an iOS app.
 * **Web portal.** Sign up, manage contacts and who may talk direct, see and revoke devices, change password, delete account. Admins control sign-ups, retention and users.
 * **Small and auditable.** Node.js server with 2 dependencies, SQLite, vanilla JS portal, Kotlin/Compose app.
 
@@ -24,6 +25,10 @@
 | Contacts | Talking | Incoming beep | Inbox | Settings |
 |---|---|---|---|---|
 | <img src="docs/screenshots/home.png" width="170" alt="Contacts with online status, Encrypted badge and ping"> | <img src="docs/screenshots/talk.png" width="170" alt="Holding the button to talk"> | <img src="docs/screenshots/beep.png" width="170" alt="Pop-up alert and Talk / Voicemail / Ignore dialog"> | <img src="docs/screenshots/inbox.png" width="170" alt="Voice message and texts in the inbox"> | <img src="docs/screenshots/settings.png" width="170" alt="Do not disturb, encryption and ping details"> |
+
+**In the browser** (portal → Talk):
+
+<img src="docs/screenshots/web-talk.png" width="640" alt="Web Talk page: contacts, hold-to-talk button, inbox with a voice message and a text">
 
 ## Quick start (server)
 
@@ -83,7 +88,9 @@ Protocol for new clients (web, desktop, ESP32): [`docs/PROTOCOL.md`](docs/PROTOC
 **Features**
 - [ ] Opus codec (≈ 8× less data than µ-law)
 - [ ] Group channels
-- [ ] Home-screen PTT widget; volume-key and Bluetooth PTT button support
+- [x] Volume-key and hardware PTT button (app open)
+- [x] Push-to-talk in the browser
+- [ ] Home-screen PTT widget; Bluetooth PTT buttons; talk button with the screen off
 - [ ] Wake-ups when the app is closed via UnifiedPush (no Google)
 - [ ] Read / heard receipts
 - [ ] ESP32-S3 handheld client (same protocol)

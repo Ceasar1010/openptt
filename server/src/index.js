@@ -37,7 +37,7 @@ const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
-  'Permissions-Policy': 'camera=(), geolocation=(), microphone=()',
+  'Permissions-Policy': 'camera=(), geolocation=(), microphone=(self)',
   'Cross-Origin-Opener-Policy': 'same-origin',
 };
 
@@ -114,7 +114,18 @@ export function startServer(config, log = console) {
 
   server.on('upgrade', (req, socket, head) => {
     if (new URL(req.url, 'http://local').pathname !== '/ws') return socket.destroy();
-    relay.handleUpgrade(req, socket, head);
+    // Browsers sign in with their HttpOnly session cookie, but only from our own pages: a WebSocket
+    // isn't covered by SameSite, so the Origin check is what stops other sites riding the cookie.
+    // Apps and devices send no cookie and authenticate with a token message instead.
+    let preAuth = null;
+    const cookieToken = parseCookies(req.headers.cookie)[COOKIE];
+    if (cookieToken) {
+      const origin = req.headers.origin;
+      const ok = origin && (origin === config.publicUrl || origin === `https://${req.headers.host}` || origin === `http://${req.headers.host}`);
+      if (!ok) { socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return socket.destroy(); }
+      preAuth = lookupSession(db, cookieToken, ['web']) ?? false; // false = expired cookie: tell the page to sign in
+    }
+    relay.handleUpgrade(req, socket, head, preAuth);
   });
 
   server.listen(config.port, config.host, () => log.info?.(`${config.appName} listening on ${config.host}:${config.port}`));

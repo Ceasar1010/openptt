@@ -18,6 +18,10 @@ Small on purpose, so any client (the Android app, a web page, an ESP32-S3 handhe
    Success: `{"type":"ready","userId","handle","displayName","online":[ids]}`.
    Failure: `{"type":"auth_failed"}` then close code `4001`.
 3. Tokens are revocable from the web portal (close code `4001` = signed out, do not retry).
+4. **Browsers** (the portal's Talk page) send no auth message: the server signs the socket in from the
+   portal's HttpOnly session cookie, and only when the `Origin` header is the server's own address
+   (cross-site pages are refused with HTTP 403 before the upgrade). An expired cookie gets
+   `auth_failed` and close code `4001`.
 
 Device tokens are 256-bit random strings; the server stores only their SHA-256.
 

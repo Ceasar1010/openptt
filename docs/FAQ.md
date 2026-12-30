@@ -50,6 +50,9 @@ location / {
 
 **Cloudflare (orange cloud) or Cloudflare Tunnel?** Both work, including WebSockets. With the orange cloud, set SSL/TLS to **Full (strict)**. Cloudflare closes idle WebSockets after about 100 s; the app sends a ping every 5 s, so that never triggers.
 
+**Push-to-talk in the browser can't use the microphone.**
+Browsers only allow the mic on `https://` pages (or `localhost`), so serve the portal over HTTPS. Then allow the mic when the browser asks, or in the site settings (the icon left of the address). Your proxy must also keep the browser's `Origin` header (all common proxies do); the server refuses browser connections whose origin isn't its own address.
+
 **Can it run under a subpath like `example.com/ptt`?** No. Give it its own hostname (`ptt.example.com`).
 
 **502 Bad Gateway / app stuck on "Connecting…"?**

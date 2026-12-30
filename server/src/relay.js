@@ -26,12 +26,13 @@ export class Relay {
     this.channels = new Map();  // "a:b" -> expiresAt  (open two-way channel after a beep is accepted)
     this.beeps = new Map();     // "caller:target" -> ts (pending beeps awaiting a response)
     this.wss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 });
-    this.wss.on('connection', (ws, req) => this.#onConnection(ws, req));
+    this.wss.on('connection', (ws, req, preAuth) => this.#onConnection(ws, preAuth));
     this.sweeper = setInterval(() => this.#sweep(), 30_000).unref();
   }
 
-  handleUpgrade(req, socket, head) {
-    this.wss.handleUpgrade(req, socket, head, (ws) => this.wss.emit('connection', ws, req));
+  /** [preAuth]: user already authenticated by the browser's session cookie (checked in index.js). */
+  handleUpgrade(req, socket, head, preAuth = null) {
+    this.wss.handleUpgrade(req, socket, head, (ws) => this.wss.emit('connection', ws, req, preAuth));
   }
 
   isOnline(userId) { return (this.conns.get(userId)?.size ?? 0) > 0; }
@@ -50,10 +51,20 @@ export class Relay {
 
   // ---------------------------------------------------------------------------
 
-  #onConnection(ws) {
+  #onConnection(ws, preAuth = null) {
     const conn = { ws, userId: null, sid: null, talk: null, alive: true };
     const authTimer = setTimeout(() => ws.close(4000, 'auth timeout'), AUTH_TIMEOUT_MS);
     ws.on('pong', () => { conn.alive = true; });
+    if (preAuth === false) {
+      clearTimeout(authTimer);
+      this.#send(conn, { type: 'auth_failed' });
+      return ws.close(4001, 'session expired');
+    }
+    if (preAuth) {
+      clearTimeout(authTimer);
+      conn.userId = preAuth.id; conn.sid = preAuth.sid;
+      this.#attach(conn, preAuth);
+    }
 
     ws.on('message', (data, isBinary) => {
       try {
