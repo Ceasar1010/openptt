@@ -11,8 +11,9 @@ Which Android app works with which server, what each release changed, and what y
 
 Rows are app versions, columns are server versions.
 
-| App ↓ / Server → | 0.1.0 | 0.2.x | 0.3.0 |
+| App ↓ / Server → | 0.1.0 | 0.2.x | 0.3.x |
 |---|---|---|---|
+| **0.3.1** | ✅ Works. Encrypted badge and ping show. | ✅ Full | ✅ Full |
 | **0.2.1** | ✅ Works. Encrypted badge and ping show. | ✅ Full | ✅ Full |
 | **0.2.0** | ✅ Works. Encrypted badge and ping show. | ✅ Full | ✅ Full |
 | **0.1.0** | ✅ Full | ✅ Works. No Encrypted badge or ping in the app. | ✅ Works. No Encrypted badge or ping in the app. |
@@ -25,12 +26,17 @@ The **web Talk page** comes with the server (0.3.0 and later) and is always the 
 
 | Version | Date | Protocol | Min Android | Server data changes | Upgrade notes |
 |---|---|---|---|---|---|
+| **0.3.1** | 2026-12-30 | 1 | 8.0 (API 26) | none | Installs over 0.2.0 / 0.2.1. Server: pull and restart. |
 | **0.3.0** | 2026-12-30 | 1 | 8.0 (API 26) | none | Server only (app stays 0.2.1). Pull and restart; serve over https for the browser mic. |
 | **0.2.1** | 2026-12-30 | 1 | 8.0 (API 26) | none | Installs over 0.2.0. Server: optional (no server changes). |
 | **0.2.0** | 2026-12-30 | 1 | 8.0 (API 26) | none | **App: uninstall 0.1.0 once, then install 0.2.0** (signing key changed, see below). Server: pull and restart; no migration. |
 | **0.1.0** | 2026-12-30 | 1 | 8.0 (API 26) | first release | First release. |
 
 ### What changed
+
+**0.3.1**
+- App: updated libraries (Android Gradle Plugin 9, Kotlin 2.5, Compose 2026.12, OkHttp 5, coroutines 1.11); builds against Android 17 (API 37.1). No visible changes; still runs on Android 8.0 and newer.
+- Server: weekly auto-update script for self-hosters (see FAQ).
 
 **0.3.0**
 - Server/portal: **push-to-talk in the browser** (portal → Talk): hold-to-talk button or Space bar, beeps with Talk / Voicemail / Ignore, texts, voicemail, inbox, ping. Same protocol and audio as the app.
