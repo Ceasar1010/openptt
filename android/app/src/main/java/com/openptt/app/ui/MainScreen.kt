@@ -184,8 +184,11 @@ private fun ContactCard(c: Contact, online: Boolean, selected: Boolean, onClick:
 private fun PttPanel(c: Contact, talk: TalkState, online: Boolean) {
     val active = talk is TalkState.Talking && talk.to == c.id
     val waiting = talk is TalkState.Requesting && talk.to == c.id
-    val pulse = rememberInfiniteTransition(label = "pulse")
-    val s by pulse.animateFloat(1f, if (active) 1.08f else 1f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "s")
+    // Pulse only while talking, so the screen isn't redrawn every frame when idle.
+    val s = if (active) {
+        val pulse = rememberInfiniteTransition(label = "pulse")
+        pulse.animateFloat(1f, 1.08f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "s").value
+    } else 1f
     val contactId by rememberUpdatedState(c.id)
 
     Surface(color = Panel, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
